@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8">
+<title>台股體質評分儀</title>
+<meta name="claude:search" content="台股體質評分儀：輸入上市公司的股票代號或名稱，查看 0 到 100 分的總分，以及獲利、成長、估價、財務安全、股利五個分項，並列出同產業排名與風險警示。深藍底、大字分數與橫條圖，也可稱為股票健診或選股評分工具。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#061a2e;--up:#12355a;--ink:#fff;--mute:#b4cbe0;--sky:#8fd3ff;--pink:#ff5c8a;--line:#2a4d72}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.in{max-width:1080px;margin:auto;padding:0 20px}h1,h2,p{margin:0}h2{font-size:22px;font-weight:500}
+button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.mute{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{padding:28px 0 20px}h1{font-size:clamp(28px,6vw,40px);font-weight:300;line-height:1.15}
+.find{position:relative;margin-top:16px}
+#q{width:100%;height:56px;padding:0 18px;border:2px solid var(--sky);border-radius:6px;background:var(--deep);font-size:18px}
+#q::placeholder{color:var(--mute)}
+#list{position:absolute;z-index:5;left:0;right:0;top:60px;margin:0;padding:0;list-style:none;background:#fff;color:#0a2540;border-radius:6px;overflow:hidden}
+#list li{display:flex;gap:12px;align-items:center;min-height:46px;padding:4px 18px;cursor:pointer}#list li[aria-selected=true],#list li:hover{background:#d5efff}
+#list b{width:64px}#list span:last-child{margin-left:auto;font-size:14px;color:#3d5a75}
+.modes{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.modes button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:none}
+.modes button[aria-pressed=true]{background:var(--sky);border-color:var(--sky);color:#0a2540;font-weight:700}
+#demo{background:var(--pink);color:#2b0010;font-weight:700;padding:8px 0}
+</style>
+<div id="demo" hidden><div class="in">示範畫面：公司和數字都是虛構的，不能當投資參考。</div></div>
+<header><div class="in"><h1>台股體質評分儀</h1>
+<div class="find"><input id="q" type="search" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="list" aria-label="輸入股票代號或公司名稱" placeholder="輸入股票代號或公司名稱"><ul id="list" role="listbox" hidden></ul></div>
+<div class="modes" id="modes" role="group" aria-label="評分偏好"></div></div></header>
+<style>
+#card{background:var(--deep);padding:28px 0 32px}
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:36px;align-items:center}
+.name{font-size:26px;font-weight:500;line-height:1.3}.score{font-size:clamp(104px,24vw,184px);font-weight:300;line-height:1;color:var(--sky);letter-spacing:-.04em;margin:6px 0}
+.score.na{font-size:44px;letter-spacing:0;padding:24px 0}.rise{color:#ff8f8f}.fall{color:#6fe0a8}
+.bar{padding:9px 0}.bar div:first-child{display:flex;justify-content:space-between;gap:10px}.bar b{font-size:20px;font-weight:500}
+.track{height:12px;background:var(--up);margin:4px 0;border-radius:2px;overflow:hidden}.track i{display:block;height:100%;background:var(--sky)}.low i{background:var(--pink)}
+.warn{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.warn p{background:var(--pink);color:#2b0010;padding:7px 14px;border-radius:4px}
+@media(max-width:720px){.top{grid-template-columns:1fr;gap:16px}}
+</style>
+<main id="card" aria-live="polite"><div class="in"><p id="msg">資料載入中…</p><div id="out"></div></div></main>
+<style>
+section{padding:32px 0;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}th{font-weight:400;color:var(--mute);font-size:14px}
+th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)}th:nth-child(2),td:nth-child(2){text-align:left}th:first-child,td:first-child{text-align:left;width:52px}
+td button{background:none;border:0;padding:0;min-height:44px;text-align:left;color:var(--sky);text-decoration:underline;text-underline-offset:4px}
+tr.me{background:var(--up)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 36px;margin-top:14px}.how b{color:var(--sky)}
+footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
+</style>
+<section id="peers" hidden><div class="in"><h2 id="ph"></h2><table><thead><tr><th>名次</th><th>公司</th><th>總分</th><th>收盤</th></tr></thead><tbody id="pt"></tbody></table></div></section>
+<section><div class="in"><h2>分數怎麼來的</h2><div class="how">
+<p><b>跟同產業比。</b>90 分代表贏過約九成同業。同業不到 8 家時，改跟全體上市公司比。</p>
+<p><b>獲利</b>看年化 ROE、毛利率、營業利益率。今年虧損的公司，這項最高 40 分。</p>
+<p><b>成長</b>看累計營收年增率和單月營收年增率。</p>
+<p><b>估價</b>看本益比和股價淨值比，越低分數越高。便宜也可能是市場看壞。</p>
+<p><b>財務安全</b>看負債比，越低分數越高。</p>
+<p><b>股利</b>看殖利率。股價大跌也會讓殖利率變高。</p>
+<p><b>缺資料不當 0 分。</b>缺的項目不計，其餘按比重重算；缺太多就不給總分。</p>
+<p><b>沒有算進去的：</b>現金流量、法人買賣、產業前景、經營團隊和突發消息。</p>
+</div></div></section>
+<footer><div class="in mute"><p id="when"></p><p>資料來源：<a href="https://openapi.twse.com.tw/">臺灣證券交易所 OpenAPI</a>，只含上市公司，不含上櫃。分數用來初步篩選，不預測漲跌，也不是買賣建議。</p></div></footer>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MODES={balanced:['均衡',{profit:30,growth:25,value:20,safety:15,yield:10}],income:['長期存股',{profit:30,growth:10,value:15,safety:20,yield:25}],growth:['成長股',{profit:30,growth:45,value:10,safety:10,yield:5}]};
+const PARTS=[['profit','獲利',[['roe','年化 ROE','%'],['gm','毛利率','%'],['om','營益率','%']]],['growth','成長',[['ytd','累計營收年增','%'],['yoy','單月年增','%']]],['value','估價',[['pe','本益比',' 倍'],['pb','淨值比',' 倍']]],['safety','財務安全',[['debt','負債比','%']]],['yield','股利',[['dy','殖利率','%']]]];
+let D=null,mode='balanced',cur='',hits=[],at=0;
+try{const m=localStorage.getItem('score-mode');if(MODES[m])mode=m}catch{}
+const total=x=>{const w=MODES[mode][1];let t=0,n=0;for(const k in w)if(x.s[k]!=null){t+=x.s[k]*w[k];n+=w[k]}return x.s.profit!=null&&n>=60?t/n:null};
+const rank=()=>{for(const x of D.stocks)x.t=total(x);D.sorted=D.stocks.filter(x=>x.t!=null).sort((a,b)=>b.t-a.t)};
+const fmt=v=>v==null?'無資料':v.toLocaleString('zh-TW',{maximumFractionDigits:Math.abs(v)<10?2:1});
+function modes(){const w=MODES[mode][1];$('modes').innerHTML=Object.entries(MODES).map(([k,[n]])=>`<button data-m="${k}" aria-pressed="${k===mode}">${n}</button>`).join('')+`<p class="mute" style="align-self:center">${PARTS.map(p=>p[1]+' '+w[p[0]]+'%').join('、')}</p>`}
+function show(code){
+  const x=D.stocks.find(s=>s.c===code);if(!x)return;cur=code;$('msg').hidden=true;
+  const g=D.sorted.filter(s=>s.i===x.i),r=g.indexOf(x)+1,all=D.sorted.indexOf(x),beat=D.sorted.length>1?Math.round(100*(D.sorted.length-1-all)/(D.sorted.length-1)):0;
+  const ch=x.chg==null?'':`<span class="${x.chg>0?'rise':x.chg<0?'fall':''}">${x.chg>0?'▲':x.chg<0?'▼':''} ${Math.abs(x.chg).toFixed(2)}%</span>`;
+  $('out').innerHTML=`<div class="top"><div><p class="name">${esc(x.n)} ${esc(x.c)}</p><p class="mute">${esc(x.i)}，收盤 ${fmt(x.close)} ${ch}</p>`+
+  (x.t==null?`<p class="score na">資料不足</p><p>可用的資料太少，不給總分，只列出有的項目。</p>`:`<p class="score">${Math.round(x.t)}</p><p>同產業第 ${r} 名，共 ${g.length} 家</p><p class="mute">總分高於 ${beat}% 的上市公司</p>`)+`</div><div>`+
+  PARTS.map(([k,n,it])=>{const v=x.s[k];return `<div class="bar ${v!=null&&v<30?'low':''}"><div><span>${n}</span><b>${v==null?'無資料':Math.round(v)}</b></div><div class="track"><i style="width:${v??0}%"></i></div><p class="mute">${it.map(([f,l,u])=>l+' '+(x[f]==null?(f==='pe'&&x.eps<0?'虧損不適用':'無資料'):fmt(x[f])+u)).join('，')}</p></div>`}).join('')+
+  `</div></div>`+(x.w.length?`<div class="warn">${x.w.map(w=>`<p><b>${esc(w[0])}</b>　${esc(w[1])}</p>`).join('')}</div>`:'')+(x.wide?'<p class="mute" style="margin-top:16px">部分指標的同業家數太少，已改跟全體上市公司比較。</p>':'');
+  const rows=g.slice(0,10);if(r>10)rows.push(x);
+  $('peers').hidden=!g.length;$('ph').textContent=x.i+'排名';
+  $('pt').innerHTML=rows.map(s=>`<tr class="${s===x?'me':''}"><td>${g.indexOf(s)+1}</td><td><button data-c="${esc(s.c)}">${esc(s.n)} ${esc(s.c)}</button></td><td>${Math.round(s.t)}</td><td>${fmt(s.close)}</td></tr>`).join('');
+}
+const close=()=>{$('list').hidden=true;$('q').setAttribute('aria-expanded','false')};
+function go(c){close();$('q').value='';$('q').blur();if(/^[\w-]+$/.test(c)&&location.hash!=='#'+c)history.replaceState(null,'','#'+c);show(c)}
+function find(){
+  const q=$('q').value.trim().toUpperCase().replace(/臺/g,'台');if(!q||!D)return close();
+  const n=s=>s.toUpperCase().replace(/臺/g,'台'),sc=x=>x.c===q||n(x.n)===q?0:x.c.startsWith(q)?1:n(x.n).startsWith(q)?2:n(x.n).includes(q)?3:n(x.f).includes(q)?4:9;
+  hits=D.stocks.map(x=>[sc(x),x]).filter(a=>a[0]<9).sort((a,b)=>a[0]-b[0]).slice(0,7).map(a=>a[1]);at=0;draw()}
+function draw(){$('list').hidden=false;$('q').setAttribute('aria-expanded','true');$('list').innerHTML=hits.length?hits.map((x,i)=>`<li role="option" data-c="${esc(x.c)}" aria-selected="${i===at}"><b>${esc(x.c)}</b><span>${esc(x.n)}</span><span>${esc(x.i)}</span></li>`).join(''):'<li>找不到。上櫃公司和 ETF 目前不在範圍內。</li>'}
+$('q').addEventListener('input',find);
+$('q').addEventListener('keydown',e=>{if(e.isComposing||$('list').hidden)return;if(e.key==='Escape')close();if(!hits.length)return;if(e.key==='Enter'){e.preventDefault();go(hits[at].c)}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();at=(at+(e.key==='ArrowDown'?1:-1)+hits.length)%hits.length;draw()}});
+$('list').addEventListener('click',e=>{const l=e.target.closest('[data-c]');if(l)go(l.dataset.c)});
+document.addEventListener('click',e=>{if(!e.target.closest('.find'))close()});
+$('pt').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){go(b.dataset.c);$('card').scrollIntoView()}});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mode=b.dataset.m;try{localStorage.setItem('score-mode',mode)}catch{}modes();if(D){rank();show(cur)}});
+addEventListener('hashchange',()=>D&&show(location.hash.slice(1)));
+modes();
+fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;rank();$('demo').hidden=!d.demo;
+  $('when').textContent=`行情日期 ${d.price_date}，更新時間 ${d.updated}，共 ${d.stocks.length} 家公司。`;
+  const h=location.hash.slice(1),has=c=>d.stocks.some(x=>x.c===c);show(has(h)?h:has('2330')?'2330':d.sorted[0].c)
+}).catch(()=>{$('msg').textContent='目前讀不到評分資料。如果是第一次架設，請先到 GitHub 的 Actions 執行一次「更新評分」。'});
+}
+</script></body></html>

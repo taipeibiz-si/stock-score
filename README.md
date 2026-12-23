@@ -1,1 +1,20 @@
-# stock-score
+# 台股體質評分儀
+
+輸入上市股票代號或名稱，顯示 0～100 分、五個分項、同產業排名和風險警示。
+
+## 第一次架設
+
+1. 在 GitHub 建立一個新的 Public repository，例如 `stock-score`，分支名稱用 `main`。
+2. 到 Settings → Pages，把 Source 改成 **GitHub Actions**。
+3. 把這個資料夾的檔案全部上傳，包含 `.github` 資料夾。
+4. 到 Actions 看「更新評分」是否出現綠色勾勾。沒有自動開始的話，按 Run workflow。
+5. 網址是 `https://你的帳號.github.io/stock-score/`。
+
+## 檔案
+
+- `score.py`：抓證交所資料並計分。要改計分方式，改裡面的 `PARTS`。
+- `index.html`：查詢網頁。三種偏好的權重在 `MODES`。
+- `.github/workflows/update.yml`：週一到週五台灣時間 18:23、22:41 自動更新。
+- `data.json`、`history/`：自動產生，`history` 每個交易日留一份紀錄。
+
+抓到的資料不完整時程式會停止，網頁保留前一次的結果。
