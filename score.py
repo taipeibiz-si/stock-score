@@ -32,7 +32,7 @@ BUILDER = "建材營造"
 SPIKE = 100          # 建設股累計營收年增達這個百分比，視為集中交屋入帳
 SAME = {"金融業": "金融保險業"}     # 上市與上櫃叫法不同的產業，合併比較
 TW = timezone(timedelta(hours=8))
-OFFLINE = sys.argv[1] if len(sys.argv) > 1 else None
+OFFLINE = sys.argv[1] if __name__ == "__main__" and len(sys.argv) > 1 else None   # 被 watch.py 引用時不看參數
 
 
 def fetch(url, tries=4, wait=5):

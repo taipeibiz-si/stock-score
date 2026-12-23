@@ -38,6 +38,11 @@ assert c == {"2027-01-01", "2027-02-02"}, c
 assert s.next_open("2026-12-24", {"2026-12-25"}) == "2026-12-28" and s.next_open("2026-12-31", c) == "2027-01-04"
 assert s.next_open("2026-12-22", c) == "2026-12-23"
 
+# 守門程式帶參數執行時，不能誤入離線模式
+import subprocess, sys
+assert subprocess.run([sys.executable, "-c", "import sys; sys.argv = ['watch.py', 'check']; import watch; print(watch.score.OFFLINE)"],
+                      capture_output=True, text=True).stdout.strip() == "None"
+
 # 守門程式：該叫才叫
 import watch as w
 from datetime import datetime
