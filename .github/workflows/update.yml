@@ -20,9 +20,11 @@ jobs:
     timeout-minutes: 30
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main        # 重跑時也用最新的版本，避免存檔衝突
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -42,5 +44,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      # GitHub 偶爾會讀不到剛上傳的檔案，先等一下；失敗就隔一分鐘再發布一次
+      - run: sleep 10
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
