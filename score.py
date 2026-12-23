@@ -7,6 +7,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 BASE = "https://openapi.twse.com.tw/v1/"
+# 證交所官網的開放資料 CSV：收盤當天就有。OpenAPI 的同一份資料要到隔天清晨才更新，只當備援
+WWW = "https://www.twse.com.tw/exchangeReport/"
 MOPS = "https://mopsfin.twse.com.tw/opendata/"          # 上櫃財報與營收（CSV，欄位與上市相同）
 TPEX = "https://www.tpex.org.tw/openapi/v1/"            # 上櫃行情、估價、處置與注意股
 CORE = {
@@ -42,7 +44,7 @@ def fetch(url, tries=4, wait=5):
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (stock score page)"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 text = r.read().decode("utf-8-sig")
-            rows = list(csv.DictReader(io.StringIO(text))) if url.endswith(".csv") else json.loads(text)
+            rows = list(csv.DictReader(io.StringIO(text))) if ".csv" in url or "open_data" in url else json.loads(text)
             if not isinstance(rows, list):
                 raise ValueError("回傳格式不是清單")
             return rows
@@ -58,6 +60,33 @@ def get(path):
         with open(os.path.join(OFFLINE, path.split("/")[-1] + ".json"), encoding="utf-8") as f:
             return json.load(f)
     return fetch(BASE + path)
+
+
+def listed_price():
+    rows = fetch(WWW + "STOCK_DAY_ALL?response=open_data", 5, 10)
+    return [{"Code": r["證券代號"].strip(), "Date": r["日期"], "ClosingPrice": r["收盤價"], "Change": r["漲跌價差"]} for r in rows]
+
+
+def listed_ratio():
+    rows = fetch(WWW + "BWIBBU_d?response=open_data", 5, 10)
+    return [{"Code": r["證券代號"].strip(), "Date": r["日期"], "PEratio": r["本益比"], "PBratio": r["股價淨值比"],
+             "DividendYield": r["殖利率(%)"]} for r in rows]
+
+
+def newest(date):
+    return max((roc(r.get("Date")) for r in date), default="")
+
+
+def fresher(www, api, floor):
+    """官網 CSV 正常而且不比 OpenAPI 舊就用它，否則用 OpenAPI。"""
+    try:
+        rows = www()
+        if len(rows) >= floor and newest(rows) and newest(rows) >= newest(api):
+            return rows
+        print(f"  官網資料筆數或日期不對（{len(rows)} 筆、{newest(rows)}），改用 OpenAPI")
+    except Exception as e:
+        print(f"  官網資料無法使用（{e}），改用 OpenAPI")
+    return api
 
 
 def otc_market():
@@ -366,6 +395,16 @@ def calendar():
     return days
 
 
+def unchanged(d):
+    try:
+        with open("data.json", encoding="utf-8") as f:
+            old = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return False
+    new = json.loads(json.dumps(d))
+    return {**old, "updated": ""} == {**new, "updated": ""}
+
+
 def tag(rows, kind):
     return {k: dict(v, _type=kind) for k, v in index(rows).items()}
 
@@ -373,6 +412,10 @@ def tag(rows, kind):
 def main():
     today = datetime.now(TW)
     raw = {k: get(p) for k, p in CORE.items()}
+    if not OFFLINE:
+        raw["price"] = fresher(listed_price, raw["price"], 1000)
+        raw["ratio"] = fresher(listed_ratio, raw["ratio"], 900)
+        print(f"  上市股價 {newest(raw['price'])}、估價 {newest(raw['ratio'])}")
     sheets = {}
     for t in SHEETS:
         sheets.update(tag(get("opendata/t187ap07_L_" + t), t))
@@ -401,6 +444,9 @@ def main():
     check(d, 1 if OFFLINE else 900)
     if not OFFLINE and d["price_date"]:
         d["due"] = next_open(d["price_date"], calendar())   # 下一個應該有新行情的日子
+    if not OFFLINE and unchanged(d):
+        print("資料跟上一次完全相同，不重複存檔")
+        return
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
     os.makedirs("history", exist_ok=True)    # 每天存一份，日後可以畫走勢

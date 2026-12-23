@@ -31,6 +31,12 @@ assert s.growth({"營業收入-去年同月增減(%)": "25", "營業收入-去�
 d = s.punished([{"Code": "1", "DispositionPeriod": "1151223~1151230"}, {"Code": "1", "DispositionPeriod": "115/12/18～115/12/24"},
                 {"Code": "2", "DispositionPeriod": "1151216~1151222"}, {"Code": "3", "DispositionPeriod": "1151224~1151230"}], "2026-12-23")
 assert d == {"1": "處置期間 2026-12-18～2026-12-30", "3": "處置期間 2026-12-24～2026-12-30"}, d
+# 行情來源：官網比較新就用官網；筆數太少、比較舊或連不上就用 OpenAPI
+api = [{"Date": "1151222"}] * 3
+assert s.fresher(lambda: [{"Date": "1151223"}] * 3, api, 3)[0]["Date"] == "1151223"
+assert s.fresher(lambda: [{"Date": "1151223"}] * 2, api, 3) is api and s.fresher(lambda: [{"Date": "1151221"}] * 3, api, 3) is api
+assert s.fresher(lambda: 1 / 0, api, 3) is api
+
 # 休市日曆：有開市的項目要排除，週末和連假要跳過
 c = s.closed_days([{"Name": "中華民國開國紀念日", "Date": "1160101"}, {"Name": "國曆新年開始交易日", "Date": "1160104"},
                    {"Name": "農曆春節前最後交易日", "Date": "1160201"}, {"Name": "市場無交易，僅辦理結算交割作業", "Date": "1160202"}])

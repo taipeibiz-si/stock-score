@@ -16,7 +16,7 @@
 - `test_score.py`：計分規則的自動測試，沒通過就不會更新網頁。
 - `watch.py`、`.github/workflows/watch.yml`：每天檢查網頁有沒有更新到最新行情。沒更新就自動重跑，還是不行才開 Issue 通知，恢復後自動關閉。
 - `index.html`：查詢網頁。三種偏好的權重在 `MODES`。
-- `.github/workflows/update.yml`：週一到週五台灣時間 18:23、22:41 自動更新。
+- `.github/workflows/update.yml`：週一到週五多個時段自動更新（GitHub 排程常會延遲，所以多排幾次）。
 - `data.json`、`history/`：自動產生，`history` 每個交易日留一份紀錄。
 
 抓到的資料不完整時程式會停止，網頁保留前一次的結果。

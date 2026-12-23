@@ -32,7 +32,7 @@ def official():
         except Exception as e:
             print(f"  官方日期查詢失敗：{e}")
             return None
-    return (last(lambda: score.get("exchangeReport/STOCK_DAY_ALL")),
+    return (last(lambda: score.listed_price()),
             last(lambda: score.fetch(score.TPEX + "tpex_mainboard_quotes", 3, 10)))
 
 
