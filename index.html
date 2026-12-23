@@ -53,7 +53,8 @@ footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
 <section id="peers" hidden><div class="in"><h2 id="ph"></h2><table><thead><tr><th>名次</th><th>公司</th><th>總分</th><th>收盤</th></tr></thead><tbody id="pt"></tbody></table></div></section>
 <section><div class="in"><h2>分數怎麼來的</h2><div class="how">
 <p><b>跟同產業比。</b>90 分代表贏過約九成同業。同業不到 8 家（金融分組為 4 家）時，改跟全體上市櫃公司比。</p>
-<p><b>獲利</b>看年化 ROE、毛利率、營業利益率。今年虧損的公司，這項最高 40 分。</p>
+<p><b>獲利</b>看年化 ROE、毛利率、營業利益率。</p>
+<p><b>虧損公司有上限。</b>今年累計虧損的公司，獲利分數和總分最高都是 40 分。</p>
 <p><b>成長</b>看累計營收年增率和單月營收年增率。</p>
 <p><b>建設股另外處理。</b>營收起伏大，成長只看累計營收，分數往 50 分拉近一半。累計營收年增達 100% 時，獲利和估價高於 50 分的部分也減半。</p>
 <p><b>金融股分組比。</b>分成銀行金控、證券期貨、產險再保、保險經紀。不看毛利率，銀行金控改看 ROE 和 ROA。成長只看累計營收，並和負債比一樣往 50 分拉近一半。</p>
@@ -70,10 +71,11 @@ footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const MODES={balanced:['均衡',{profit:30,growth:25,value:20,safety:15,yield:10}],income:['長期存股',{profit:30,growth:10,value:15,safety:20,yield:25}],growth:['成長股',{profit:30,growth:45,value:10,safety:10,yield:5}]};
 const PARTS=[['profit','獲利',[['roe','年化 ROE','%'],['roa','年化 ROA','%'],['gm','毛利率','%'],['om','營益率','%']]],['growth','成長',[['ytd','累計營收年增','%'],['yoy','單月年增','%']]],['value','估價',[['pe','本益比',' 倍'],['pb','淨值比',' 倍']]],['safety','財務安全',[['debt','負債比','%']]],['yield','股利',[['dy','殖利率','%']]]];
+const LOSS_CAP=40;
 let D=null,mode='balanced',cur='',hits=[],at=0;
 try{const m=localStorage.getItem('score-mode');if(MODES[m])mode=m}catch{}
 const total=x=>{const w=MODES[mode][1];let t=0,n=0;for(const k in w)if(x.s[k]!=null){t+=x.s[k]*w[k];n+=w[k]}return x.s.profit!=null&&n>=60?t/n:null};
-const rank=()=>{for(const x of D.stocks)x.t=total(x);D.sorted=D.stocks.filter(x=>x.t!=null).sort((a,b)=>b.t-a.t)};
+const rank=()=>{for(const x of D.stocks){x.raw=total(x);x.t=x.raw!=null&&x.loss?Math.min(x.raw,LOSS_CAP):x.raw}D.sorted=D.stocks.filter(x=>x.t!=null).sort((a,b)=>b.t-a.t||b.raw-a.raw)};
 const fmt=v=>v==null?'無資料':v.toLocaleString('zh-TW',{maximumFractionDigits:Math.abs(v)<10?2:1});
 function modes(){const w=MODES[mode][1];$('modes').innerHTML=Object.entries(MODES).map(([k,[n]])=>`<button data-m="${k}" aria-pressed="${k===mode}">${n}</button>`).join('')+`<p class="mute" style="align-self:center">${PARTS.map(p=>p[1]+' '+w[p[0]]+'%').join('、')}</p>`}
 function show(code){
@@ -83,7 +85,7 @@ function show(code){
   $('out').innerHTML=`<div class="top"><div><p class="name">${esc(x.n)} ${esc(x.c)}</p><p class="mute">${esc(x.m)}，${esc(x.i)}，${x.close==null?'當日無成交價':'收盤 '+fmt(x.close)} ${ch}</p>`+
   (x.t==null?`<p class="score na">資料不足</p><p>可用的資料太少，不給總分，只列出有的項目。</p>`:`<p class="score">${Math.round(x.t)}</p><p>同產業第 ${r} 名，共 ${g.length} 家</p><p class="mute">總分高於 ${beat}% 的上市櫃公司</p>`)+`</div><div>`+
   PARTS.map(([k,n,it])=>{const v=x.s[k];return `<div class="bar ${v!=null&&v<30?'low':''}"><div><span>${n}</span><b>${v==null?'無資料':Math.round(v)}</b></div><div class="track"><i style="width:${v??0}%"></i></div><p class="mute">${it.filter(([f])=>!(x[f]==null&&(f==='roa'||(x.i.startsWith('金融')&&(f==='gm'||f==='om'))))).map(([f,l,u])=>l+(f==='roe'&&x.est?'（推估）':f==='pe'&&x.i==='金融（證券期貨）'?'（不計分）':'')+' '+(x[f]==null?(f==='pe'?'不適用（近四季沒有獲利）':'無資料'):f==='dy'&&x[f]===0?'0%（官方未列）':fmt(x[f])+u)).join('，')}</p></div>`}).join('')+
-  `</div></div>`+(x.w.length?`<div class="warn">${x.w.map(w=>`<p><b>${esc(w[0])}</b>　${esc(w[1])}</p>`).join('')}</div>`:'')+(x.adj||[]).map(a=>`<p class="mute" style="margin-top:16px">${esc(a)}</p>`).join('')+(x.wide?'<p class="mute" style="margin-top:16px">部分指標的同業家數太少，已改跟全體上市櫃公司比較。</p>':'');
+  `</div></div>`+(x.w.length?`<div class="warn">${x.w.map(w=>`<p><b>${esc(w[0])}</b>　${esc(w[1])}</p>`).join('')}</div>`:'')+(x.t!=null&&x.raw>x.t?`<p class="mute" style="margin-top:16px">今年虧損，總分上限 ${LOSS_CAP} 分（原本算出 ${Math.round(x.raw)} 分）。</p>`:'')+(x.adj||[]).map(a=>`<p class="mute" style="margin-top:16px">${esc(a)}</p>`).join('')+(x.wide?'<p class="mute" style="margin-top:16px">部分指標的同業家數太少，已改跟全體上市櫃公司比較。</p>':'');
   const rows=g.slice(0,10);if(r>10)rows.push(x);
   $('peers').hidden=!g.length;$('ph').textContent=x.i+'排名';
   $('pt').innerHTML=rows.map(s=>`<tr class="${s===x?'me':''}"><td>${g.indexOf(s)+1}</td><td><button data-c="${esc(s.c)}">${esc(s.n)} ${esc(s.c)}</button></td><td>${Math.round(s.t)}</td><td>${s.close==null?'－':fmt(s.close)}</td></tr>`).join('');

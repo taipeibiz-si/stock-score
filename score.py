@@ -307,6 +307,8 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             adj.append("產險獲利含投資損益，財報之後的變動還沒反映在分數裡。")
         x["adj"] = adj
         now_eps = x["est"]["eps"] if x.get("est") else x["eps"]
+        if now_eps is not None and now_eps < 0:
+            x["loss"] = 1        # 網頁用這個標記把總分上限設為 40
         if now_eps is not None and now_eps < 0 and s["profit"] is not None:
             s["profit"] = min(s["profit"], LOSS_CAP)
         x["s"], x["wide"] = s, wide
