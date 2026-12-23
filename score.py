@@ -1,12 +1,14 @@
-"""台股體質評分儀：抓證交所 OpenAPI，算出五個分項分數，寫成 data.json。
+"""台股體質評分儀：抓證交所、公開資訊觀測站、櫃買中心的公開資料，算出五個分項分數，寫成 data.json。
 用法：python score.py [離線資料夾]   （有給資料夾就讀裡面的檔案，測試用）
 只用 Python 內建套件，不需要安裝任何東西。"""
-import csv, json, os, re, sys, time, urllib.request
+import csv, io, json, os, re, sys, time, urllib.request
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 BASE = "https://openapi.twse.com.tw/v1/"
+MOPS = "https://mopsfin.twse.com.tw/opendata/"          # 上櫃財報與營收（CSV，欄位與上市相同）
+TPEX = "https://www.tpex.org.tw/openapi/v1/"            # 上櫃行情、估價、處置與注意股
 CORE = {
     "info": "opendata/t187ap03_L",          # 公司基本資料
     "rev": "opendata/t187ap05_L",           # 每月營收
@@ -16,35 +18,70 @@ CORE = {
     "price": "exchangeReport/STOCK_DAY_ALL",  # 每日成交
 }
 SHEETS = ["ci", "basi", "bd", "fh", "ins", "mim"]   # 資產負債表，依行業分六張
-MIN_PEERS = 8        # 同產業少於這個家數，改跟全體上市公司比
+MIN_PEERS = 8        # 同產業少於這個家數，改跟全體上市櫃公司比
 LOSS_CAP = 40        # 虧損公司的獲利分數上限
 # 營收起伏大、單月年增率參考性低的產業：成長只看累計營收，並往 50 分拉近一半
 LUMPY = {"建材營造", "金融保險業"}
 BUILDER = "建材營造"
 SPIKE = 100          # 建設股累計營收年增達這個百分比，視為集中交屋入帳
+SAME = {"金融業": "金融保險業"}     # 上市與上櫃叫法不同的產業，合併比較
 TW = timezone(timedelta(hours=8))
 OFFLINE = sys.argv[1] if len(sys.argv) > 1 else None
+
+
+def fetch(url, tries=4, wait=5):
+    err = None
+    for n in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (stock score page)"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                text = r.read().decode("utf-8-sig")
+            rows = list(csv.DictReader(io.StringIO(text))) if url.endswith(".csv") else json.loads(text)
+            if not isinstance(rows, list):
+                raise ValueError("回傳格式不是清單")
+            return rows
+        except Exception as e:
+            err = e
+            print(f"  {url} 第 {n + 1} 次失敗：{e}")
+            time.sleep(wait * (n + 1))
+    raise RuntimeError(f"{url} 抓取失敗：{err}")
 
 
 def get(path):
     if OFFLINE:
         with open(os.path.join(OFFLINE, path.split("/")[-1] + ".json"), encoding="utf-8") as f:
             return json.load(f)
-    err = None
-    for n in range(4):
-        try:
-            req = urllib.request.Request(BASE + path, headers={
-                "User-Agent": "Mozilla/5.0 (stock score page)", "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as r:
-                rows = json.loads(r.read().decode("utf-8-sig"))
-            if not isinstance(rows, list):
-                raise ValueError("回傳格式不是清單")
-            return rows
-        except Exception as e:
-            err = e
-            print(f"  {path} 第 {n + 1} 次失敗：{e}")
-            time.sleep(5 * (n + 1))
-    raise RuntimeError(f"{path} 抓取失敗：{err}")
+    return fetch(BASE + path)
+
+
+def otc_market():
+    """上櫃行情，轉成跟證交所相同的欄位。回傳（行情, 估價, 處置, 注意）。"""
+    code = "SecuritiesCompanyCode"
+    def t(name): return fetch(TPEX + name, 5, 10)
+    price = [{"Code": r[code], "Date": r["Date"], "ClosingPrice": r["Close"], "Change": r["Change"]}
+             for r in t("tpex_mainboard_quotes")]
+    ratio = [{"Code": r[code], "PEratio": r["PriceEarningRatio"], "PBratio": r["PriceBookRatio"],
+              "DividendYield": r["YieldRatio"]} for r in t("tpex_mainboard_peratio_analysis")]
+    if len(price) < 700 or len(ratio) < 700:
+        raise RuntimeError(f"上櫃資料不完整：行情 {len(price)} 筆、估價 {len(ratio)} 筆")
+    punish = [{"Code": r[code], "DispositionPeriod": r["DispositionPeriod"]} for r in t("tpex_disposal_information")]
+    warn = t("tpex_trading_warning_information")
+    last = max((roc(r.get("Date")) for r in warn), default="")
+    return price, ratio, punish, [{"Code": r[code]} for r in warn if roc(r.get("Date")) == last]
+
+
+def otc_previous():
+    """櫃買中心連不上時，沿用上一次的上櫃行情；處置與注意股不沿用，以免過期。"""
+    with open("data.json", encoding="utf-8") as f:
+        d = json.load(f)
+    old = [x for x in d["stocks"] if x.get("m") == "上櫃"]
+    if len(old) < 700:
+        raise RuntimeError("沒有可以沿用的上櫃資料")
+    price = [{"Code": x["c"], "Date": d["otc_date"].replace("-", ""), "ClosingPrice": x["close"],
+              "Change": x["close"] - x["close"] / (1 + x["chg"] / 100) if x["close"] and x["chg"] is not None else None}
+             for x in old]
+    ratio = [{"Code": x["c"], "PEratio": x["pe"], "PBratio": x["pb"], "DividendYield": x["dy"]} for x in old]
+    return price, ratio, [], []
 
 
 def num(v):
@@ -67,6 +104,13 @@ def pick(row, *names):
             if k.startswith(n):
                 return row[k]
     return None
+
+
+def industry(name, short):
+    name = str(name or "").strip()
+    if not name:
+        return "存託憑證" if str(short or "").strip().endswith("-DR") else "未分類"
+    return SAME.get(name, name)
 
 
 def index(rows, key="公司代號"):
@@ -99,7 +143,7 @@ PARTS = {
 }
 
 
-def build(raw, sheets, punish, notice, today):
+def build(raw, sheets, punish, notice, today, otc=frozenset()):
     info, rev, eps, mar = (index(raw[k]) for k in ("info", "rev", "eps", "margin"))
     ratio, price = index(raw["ratio"], "Code"), index(raw["price"], "Code")
     out = []
@@ -115,8 +159,9 @@ def build(raw, sheets, punish, notice, today):
         pe, pb = num(v.get("PEratio")), num(v.get("PBratio"))
         x = {
             "c": code, "n": str(c.get("公司簡稱") or c.get("公司名稱") or "").strip(),
+            "m": "上櫃" if code in otc else "上市",
             "f": str(c.get("公司名稱") or "").strip(),
-            "i": str(r.get("產業別") or e.get("產業別") or "未分類").strip(),
+            "i": industry(r.get("產業別") or e.get("產業別"), c.get("公司簡稱")),
             "close": close,
             "chg": round(100 * chg / (close - chg), 2) if close and chg is not None and close - chg > 0 else None,
             "eps": ep, "fq": f"{e.get('年度')}Q{e.get('季別')}" if e else None,
@@ -132,7 +177,7 @@ def build(raw, sheets, punish, notice, today):
         }
         w = []
         if code in punish: w.append(["處置股票", punish[code]])
-        if code in notice: w.append(["注意股票", "最近一個交易日被證交所公布為注意股"])
+        if code in notice: w.append(["注意股票", "最近一次公布的注意股名單"])
         if nav is not None and nav <= 0: w.append(["淨值為負", "負債已超過資產"])
         if ep is not None and ep < 0: w.append(["今年虧損", f"累計每股虧損 {abs(ep):.2f} 元"])
         if x["ytd"] is not None and x["ytd"] <= -30: w.append(["營收大減", f"累計營收年減 {abs(x['ytd']):.0f}%"])
@@ -176,8 +221,9 @@ def build(raw, sheets, punish, notice, today):
         x["s"], x["wide"] = s, wide
         for k in keys:
             if x[k] is not None: x[k] = round(x[k], 2)
-    dates = sorted(filter(None, (roc(r.get("Date")) for r in raw["price"])))
-    return {"updated": today.strftime("%Y-%m-%d %H:%M"), "price_date": dates[-1] if dates else "",
+    def last(keep): return max(filter(None, (roc(r.get("Date")) for r in raw["price"] if keep(r))), default="")
+    return {"updated": today.strftime("%Y-%m-%d %H:%M"), "price_date": last(lambda r: r["Code"] not in otc and not r.get("_otc")),
+            "otc_date": last(lambda r: r["Code"] in otc),
             "stocks": sorted(out, key=lambda x: x["c"])}
 
 
@@ -187,7 +233,9 @@ def check(d, floor):
     paid = sum((x["dy"] or 0) > 0 for x in st) / len(st)
     print(f"  有配息 {paid:.0%}")
     if paid < .5: raise SystemExit("有殖利率的公司太少，可能是欄位改名，停止更新")
-    if len(st) < floor: raise SystemExit(f"只有 {len(st)} 家公司，資料不完整，停止更新")
+    n = sum(x["m"] == "上市" for x in st)
+    print(f"  上市 {n} 家（{d['price_date']}）、上櫃 {len(st) - n} 家（{d['otc_date']}）")
+    if n < floor or (floor > 1 and len(st) - n < 700): raise SystemExit("公司家數太少，資料不完整，停止更新")
     for k, need in {"roe": .8, "ytd": .8, "pb": .8, "debt": .8, "dy": .8, "gm": .6, "close": .8}.items():
         have = sum(x[k] is not None for x in st) / len(st)
         print(f"  {k:6} 有資料 {have:.0%}")
@@ -200,13 +248,29 @@ def main():
     sheets = {}
     for t in SHEETS:
         sheets.update(index(get("opendata/t187ap07_L_" + t)))
+    plist, nlist, otc = get("announcement/punish"), get("announcement/notice"), set()
+    if not OFFLINE:
+        for key, name in {"info": "t187ap03_O", "rev": "t187ap05_O", "eps": "t187ap14_O", "margin": "t187ap17_O"}.items():
+            rows = fetch(MOPS + name + ".csv")
+            if key == "info": otc = set(index(rows))
+            raw[key] = raw[key] + rows
+        for t in SHEETS:
+            sheets.update(index(fetch(f"{MOPS}t187ap07_O_{t}.csv")))
+        try:
+            price, ratio, p2, n2 = otc_market()
+        except Exception as e:
+            print(f"  櫃買中心無法使用（{e}），沿用上一次的上櫃行情")
+            price, ratio, p2, n2 = otc_previous()
+        raw["price"] = raw["price"] + [dict(r, _otc=1) for r in price]
+        raw["ratio"] = raw["ratio"] + ratio
+        plist, nlist = plist + p2, nlist + n2
     punish, now = {}, today.strftime("%Y-%m-%d")
-    for r in get("announcement/punish"):
-        se = re.findall(r"\d{3}/\d{2}/\d{2}", str(r.get("DispositionPeriod")))
+    for r in plist:
+        se = re.findall(r"\d{3}/\d{2}/\d{2}|\d{7}", str(r.get("DispositionPeriod")))
         if len(se) == 2 and roc(se[0]) <= now <= roc(se[1]):
-            punish[str(r.get("Code")).strip()] = f"處置期間 {se[0]}～{se[1]}"
-    notice = {str(r.get("Code")).strip() for r in get("announcement/notice")} - {""}
-    d = build(raw, sheets, punish, notice, today)
+            punish[str(r.get("Code")).strip()] = f"處置期間 {roc(se[0])}～{roc(se[1])}"
+    notice = {str(r.get("Code")).strip() for r in nlist} - {""}
+    d = build(raw, sheets, punish, notice, today, otc)
     check(d, 1 if OFFLINE else 900)
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
