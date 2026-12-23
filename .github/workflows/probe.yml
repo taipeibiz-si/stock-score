@@ -1,0 +1,16 @@
+name: 測試櫃買中心資料
+on:
+  push:
+    branches: [probe-tpex]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python probe.py
