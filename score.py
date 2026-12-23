@@ -181,6 +181,19 @@ def pct(values, x):
     return 100 * (bisect_left(values, x) + bisect_right(values, x)) / 2 / len(values)
 
 
+def core_share(e):
+    """本業（營業利益）占稅前淨利的比例。稅前沒有賺錢或缺資料時回傳 None。"""
+    op, other = num(e.get("營業利益")), num(e.get("營業外收入及支出"))
+    if op is None or other is None or op + other <= 0:
+        return None
+    return op / (op + other)
+
+
+def kept(share):
+    """獲利可以採計的比例：業外獲利最多採計到跟本業一樣多，本業虧損就不採計。"""
+    return 1.0 if share is None else max(0.0, min(1.0, 2 * share))
+
+
 def half(v):
     return round(50 + (v - 50) / 2, 1)
 
@@ -231,6 +244,12 @@ SPECIAL = {
 }
 
 
+def used(x, k):
+    """計分採用的數字：有調整過的就用調整後的。
+    同業的比較基準仍用官方數字，這樣只有被標記的公司會降分，其他公司不受影響。"""
+    return x.get(k + "_s", x[k])
+
+
 def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
     info, rev, eps, mar = (index(raw[k]) for k in ("info", "rev", "eps", "margin"))
     ratio, price = index(raw["ratio"], "Code"), index(raw["price"], "Code")
@@ -273,6 +292,14 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             x["gm"] = x["om"] = None
         if ind == BANK and ta and q and num(e.get("稅後淨利")) is not None:
             x["roa"] = 100 * num(e.get("稅後淨利")) * 4 / q / ta
+        # 業外獲利超過本業的部分不計分，避免把股票評價利益、處分利益當成本業賺的錢
+        # 稅後虧損的公司已有虧損規則，不在這裡處理（負的 ROE 縮小會變成加分）
+        share = core_share(e) if b.get("_type") in ("ci", "mim") and (ep or 0) > 0 else None
+        k = kept(share)
+        if k < 1:
+            x["core"] = 100 * share
+            if x["roe"] is not None: x["roe_s"] = x["roe"] * k
+            if x["pe"]: x["pe_s"] = min(x["pe"] / k, 9999.0) if k else 9999.0
         if est:
             x["est"] = est
             x["roe"] = 100 * est["eps"] * 12 / est["month"] / est["nav"]
@@ -283,6 +310,8 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
         if nav is not None and nav <= 0: w.append(["淨值為負", "負債已超過資產"])
         if ep is not None and ep < 0: w.append(["今年虧損", f"累計每股虧損 {abs(ep):.2f} 元"])
         if x["ytd"] is not None and x["ytd"] <= -30: w.append(["營收大減", f"累計營收年減 {abs(x['ytd']):.0f}%"])
+        if x.get("core") is not None:
+            w.append(["獲利多來自業外", "今年本業虧損，靠業外才有獲利" if x["core"] <= 0 else f"今年稅前獲利只有 {x['core']:.0f}% 來自本業"])
         x["w"] = w
         out.append(x)
 
@@ -306,7 +335,7 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
                 pool = indv[x["i"]][k]
                 if len(pool) < (MIN_FIN if fin else MIN_PEERS):
                     pool, wide = allv[k], True
-                z = pct(pool, x[k])
+                z = pct(pool, used(x, k))
                 tot += w * (z if up else 100 - z); wt += w
             s[part] = round(tot / wt, 1) if wt else None
         if x["i"] in LUMPY and s["growth"] is not None:
@@ -334,6 +363,8 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             adj.append("券商獲利含持股評價損益，本益比容易失真，不列入計分。")
         if x["i"] == INS:
             adj.append("產險獲利含投資損益，財報之後的變動還沒反映在分數裡。")
+        if x.get("core") is not None:
+            adj.append("計分時，業外獲利最多採計到跟本業一樣多，ROE 和本益比都依此調整。官方資料分不出業外是一次性的，還是轉投資公司每年都有的獲利；以轉投資為主的公司可能被低估。")
         x["adj"] = adj
         now_eps = x["est"]["eps"] if x.get("est") else x["eps"]
         if now_eps is not None and now_eps < 0:
@@ -343,6 +374,8 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
         x["s"], x["wide"] = s, wide
         for k in keys:
             if x[k] is not None: x[k] = round(x[k], 2)
+        for k in ("core", "roe_s", "pe_s"):
+            if k in x: x[k] = round(x[k], 2)
     def last(keep): return max(filter(None, (roc(r.get("Date")) for r in raw["price"] if keep(r))), default="")
     return {"updated": today.strftime("%Y-%m-%d %H:%M"), "price_date": last(lambda r: r["Code"] not in otc and not r.get("_otc")),
             "otc_date": last(lambda r: r["Code"] in otc),

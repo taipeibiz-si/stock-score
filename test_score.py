@@ -24,6 +24,26 @@ assert s.refresh(e, b, same, i)["eps"] == 9.95, "沒有季後月份時維持原�
 for part in (*s.SPECIAL.values(), s.PARTS):
     for items in part.values():
         assert abs(sum(w for _, w, _ in items) - 1) < 1e-9
+# 獲利品質：業外最多採計到跟本業一樣多
+def q(op, other): return s.core_share({"營業利益": str(op), "營業外收入及支出": str(other)})
+assert abs(q(57603, 739040) - .0723) < .0001 and abs(s.kept(q(57603, 739040)) - .1446) < .0001, "奇偶"
+assert s.kept(q(263715, -1283)) == 1 and s.kept(q(50, 50)) == 1 and s.kept(q(100, 0)) == 1, "本業過半不調整"
+assert s.kept(q(-10, 100)) == 0, "本業虧損、靠業外獲利"
+assert q(-10, 5) is None and q("--", 5) is None and q(10, "") is None and s.kept(None) == 1, "稅前虧損或缺資料不調整"
+assert s.kept(q(49, 51)) > .97, "剛過門檻時不能突然大扣分"
+# 整條計分流程：業外過半的公司 ROE、本益比下修並標記；稅後虧損的不碰
+def one(code, op, other, eps):
+    fin = {"年度": "115", "季別": "3"}
+    return ({"公司代號": code, "公司簡稱": code}, {"公司代號": code, "產業別": "光電業"},
+            dict(fin, 公司代號=code, 營業利益=op, 營業外收入及支出=other, **{"基本每股盈餘(元)": eps}),
+            {"Code": code, "PEratio": "10", "PBratio": "1", "DividendYield": "3"}, dict(fin, 每股參考淨值="40", _type="ci"))
+cs = [one("A", "10", "90", "9"), one("B", "100", "0", "9"), one("C", "10", "90", "-1"), one("D", "-5", "50", "2")]
+raw = {"info": [c[0] for c in cs], "rev": [c[1] for c in cs], "eps": [c[2] for c in cs], "ratio": [c[3] for c in cs], "margin": [], "price": []}
+got = {x["c"]: x for x in s.build(raw, {c[0]["公司代號"]: c[4] for c in cs}, {}, set(), __import__("datetime").datetime(2026, 12, 23))["stocks"]}
+assert got["A"]["roe"] == 30 and got["A"]["roe_s"] == 6 and got["A"]["pe_s"] == 50 and got["A"]["core"] == 10, got["A"]
+assert got["A"]["s"]["profit"] < got["B"]["s"]["profit"] and got["A"]["s"]["value"] < got["B"]["s"]["value"]
+assert "core" not in got["B"] and "core" not in got["C"], "本業為主、稅後虧損的都不標記"
+assert got["D"]["roe_s"] == 0 and got["D"]["pe_s"] == 9999 and got["D"]["w"][0][0] == "獲利多來自業外"
 # 去年營收為負或 0，年增率不採用
 assert s.growth({"營業收入-去年同月增減(%)": "250", "營業收入-去年當月營收": "-100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") is None
 assert s.growth({"營業收入-去年同月增減(%)": "25", "營業收入-去年當月營收": "100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") == 25

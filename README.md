@@ -14,6 +14,7 @@
 
 - `score.py`：抓證交所、櫃買中心、公開資訊觀測站的資料並計分。要改計分方式，改裡面的 `PARTS`。
 - `test_score.py`：計分規則的自動測試，沒通過就不會更新網頁。
+- 獲利品質規則：業外獲利最多採計到跟本業一樣多（`score.py` 的 `core_share`、`kept`），金融業不適用。
 - `watch.py`、`.github/workflows/watch.yml`：每天檢查網頁有沒有更新到最新行情。沒更新就自動重跑，還是不行才開 Issue 通知，恢復後自動關閉。
 - `index.html`：查詢網頁。三種偏好的權重在 `MODES`。
 - `.github/workflows/update.yml`：週一到週五多個時段自動更新（GitHub 排程常會延遲，所以多排幾次）。
