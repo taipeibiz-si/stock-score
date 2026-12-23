@@ -24,4 +24,11 @@ assert s.refresh(e, b, same, i)["eps"] == 9.95, "沒有季後月份時維持原�
 for part in (*s.SPECIAL.values(), s.PARTS):
     for items in part.values():
         assert abs(sum(w for _, w, _ in items) - 1) < 1e-9
+# 去年營收為負或 0，年增率不採用
+assert s.growth({"營業收入-去年同月增減(%)": "250", "營業收入-去年當月營收": "-100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") is None
+assert s.growth({"營業收入-去年同月增減(%)": "25", "營業收入-去年當月營收": "100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") == 25
+# 連續處置要合併，過期的不列，即將開始的要列
+d = s.punished([{"Code": "1", "DispositionPeriod": "1151223~1151230"}, {"Code": "1", "DispositionPeriod": "115/12/18～115/12/24"},
+                {"Code": "2", "DispositionPeriod": "1151216~1151222"}, {"Code": "3", "DispositionPeriod": "1151224~1151230"}], "2026-12-23")
+assert d == {"1": "處置期間 2026-12-18～2026-12-30", "3": "處置期間 2026-12-24～2026-12-30"}, d
 print("測試全部通過")

@@ -119,6 +119,22 @@ def industry(name, short):
     return SAME.get(name, name)
 
 
+def growth(r, rate, base):
+    """年增率；去年同期營收是 0 或負數時，百分比沒有意義，視為沒有資料。"""
+    b = num(r.get(base))
+    return num(pick(r, rate)) if b is not None and b > 0 else None
+
+
+def punished(rows, now):
+    """處置中或即將處置的股票；同一檔有多筆時取最晚結束的那筆，相連的期間合併。"""
+    spans = defaultdict(list)
+    for r in rows:
+        se = [roc(x) for x in re.findall(r"\d{3}/\d{2}/\d{2}|\d{7}", str(r.get("DispositionPeriod")))]
+        if len(se) == 2 and now <= se[1]:
+            spans[str(r.get("Code")).strip()].append(se)
+    return {c: f"處置期間 {min(a for a, _ in v)}～{max(b for _, b in v)}" for c, v in spans.items()}
+
+
 def index(rows, key="公司代號"):
     return {str(r.get(key, "")).strip(): r for r in rows if str(r.get(key, "")).strip()}
 
@@ -216,7 +232,8 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             # 財報是當年度累計數，乘上 4/季別 換算成全年
             "roe": 100 * ep * 4 / q / nav if None not in (ep, q, nav) and q and nav > 0 and same else None,
             "gm": num(pick(m, "毛利率")), "om": num(pick(m, "營業利益率")),
-            "yoy": num(pick(r, "營業收入-去年同月增減")), "ytd": num(pick(r, "累計營業收入-前期比較增減")),
+            "yoy": growth(r, "營業收入-去年同月增減", "營業收入-去年當月營收"),
+            "ytd": growth(r, "累計營業收入-前期比較增減", "累計營業收入-去年累計營收"),
             "pe": pe if pe and pe > 0 else None, "pb": pb if pb and pb > 0 else None,
             "debt": 100 * tl / ta if ta and tl is not None else None,
             # 有估價資料但殖利率空白：視為沒有配發現金股利，以 0 計
@@ -344,11 +361,8 @@ def main():
         raw["price"] = raw["price"] + [dict(r, _otc=1) for r in price]
         raw["ratio"] = raw["ratio"] + ratio
         plist, nlist = plist + p2, nlist + n2
-    punish, now = {}, today.strftime("%Y-%m-%d")
-    for r in plist:
-        se = re.findall(r"\d{3}/\d{2}/\d{2}|\d{7}", str(r.get("DispositionPeriod")))
-        if len(se) == 2 and roc(se[0]) <= now <= roc(se[1]):
-            punish[str(r.get("Code")).strip()] = f"處置期間 {roc(se[0])}～{roc(se[1])}"
+    now = today.strftime("%Y-%m-%d")
+    punish = punished(plist, now)
     notice = {str(r.get("Code")).strip() for r in nlist} - {""}
     d = build(raw, sheets, punish, notice, today, otc, income)
     check(d, 1 if OFFLINE else 900)
