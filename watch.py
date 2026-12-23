@@ -1,6 +1,6 @@
 """守門程式：確認公開網頁真的有最新行情。落後就先重跑更新，還是不行才開 Issue 通知。
 看的是網頁上的資料，不是執行紀錄，所以連「排程沒啟動」「發布失敗」都抓得到。
-用法：python watch.py [test]   （test 會寄一則測試通知）"""
+用法：python watch.py [test|drill]   （test 寄一則測試通知；drill 演練一次自動重跑）"""
 import json, os, subprocess, sys, time, urllib.request
 from datetime import datetime
 
@@ -81,6 +81,8 @@ def main():
         print(f"已送出測試通知 #{n}")
         return
     bad = problems(live(), *(dates := official()), now)
+    if "drill" in sys.argv:
+        bad = bad or ["演練：假裝沒有更新"]
     print(f"官方日期 {dates}，問題：{bad or '沒有'}")
     if bad:
         print("先自動重跑更新")

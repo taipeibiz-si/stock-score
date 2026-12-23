@@ -6,9 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       test:
-        description: 只寄一則測試通知
-        type: boolean
-        default: false
+        description: 檢查，或做測試
+        type: choice
+        options: [check, test, drill]
+        default: check
 permissions:
   contents: read
   issues: write
@@ -26,6 +27,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python watch.py ${{ inputs.test && 'test' || '' }}
+      - run: python watch.py ${{ inputs.test || 'check' }}
         env:
           GH_TOKEN: ${{ github.token }}
