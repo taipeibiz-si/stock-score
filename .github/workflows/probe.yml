@@ -14,7 +14,3 @@ jobs:
         with:
           python-version: "3.12"
       - run: python dump.py
-      - run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ls -l raw.json.gz && git add raw.json.gz && git commit -qm "測試用原始資料" && git push
