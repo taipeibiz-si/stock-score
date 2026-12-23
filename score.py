@@ -123,7 +123,8 @@ def build(raw, sheets, punish, notice, today):
             "yoy": num(pick(r, "營業收入-去年同月增減")), "ytd": num(pick(r, "累計營業收入-前期比較增減")),
             "pe": pe if pe and pe > 0 else None, "pb": pb if pb and pb > 0 else None,
             "debt": 100 * tl / ta if ta and tl is not None else None,
-            "dy": num(v.get("DividendYield")),
+            # 有估價資料但殖利率空白：視為沒有配發現金股利，以 0 計
+            "dy": num(v.get("DividendYield")) or (0.0 if pb and pb > 0 else None),
         }
         w = []
         if code in punish: w.append(["處置股票", punish[code]])
@@ -168,6 +169,9 @@ def build(raw, sheets, punish, notice, today):
 def check(d, floor):
     """資料不完整就停手，保留昨天的檔案，不拿殘缺資料蓋掉。"""
     st = d["stocks"]
+    paid = sum((x["dy"] or 0) > 0 for x in st) / len(st)
+    print(f"  有配息 {paid:.0%}")
+    if paid < .5: raise SystemExit("有殖利率的公司太少，可能是欄位改名，停止更新")
     if len(st) < floor: raise SystemExit(f"只有 {len(st)} 家公司，資料不完整，停止更新")
     for k, need in {"roe": .8, "ytd": .8, "pb": .8, "debt": .8, "dy": .8, "gm": .6, "close": .8}.items():
         have = sum(x[k] is not None for x in st) / len(st)

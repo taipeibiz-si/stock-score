@@ -57,7 +57,7 @@ footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
 <p><b>成長</b>看累計營收年增率和單月營收年增率。</p>
 <p><b>估價</b>看本益比和股價淨值比，越低分數越高。便宜也可能是市場看壞。</p>
 <p><b>財務安全</b>看負債比，越低分數越高。</p>
-<p><b>股利</b>看殖利率。股價大跌也會讓殖利率變高。</p>
+<p><b>股利</b>看殖利率。證交所沒列出殖利率的公司，視為沒配現金股利，以 0 計。股價大跌也會讓殖利率變高。</p>
 <p><b>缺資料不當 0 分。</b>缺的項目不計，其餘按比重重算；缺太多就不給總分。</p>
 <p><b>沒有算進去的：</b>現金流量、法人買賣、產業前景、經營團隊和突發消息。</p>
 </div></div></section>
@@ -79,7 +79,7 @@ function show(code){
   const ch=x.chg==null?'':`<span class="${x.chg>0?'rise':x.chg<0?'fall':''}">${x.chg>0?'▲':x.chg<0?'▼':''} ${Math.abs(x.chg).toFixed(2)}%</span>`;
   $('out').innerHTML=`<div class="top"><div><p class="name">${esc(x.n)} ${esc(x.c)}</p><p class="mute">${esc(x.i)}，收盤 ${fmt(x.close)} ${ch}</p>`+
   (x.t==null?`<p class="score na">資料不足</p><p>可用的資料太少，不給總分，只列出有的項目。</p>`:`<p class="score">${Math.round(x.t)}</p><p>同產業第 ${r} 名，共 ${g.length} 家</p><p class="mute">總分高於 ${beat}% 的上市公司</p>`)+`</div><div>`+
-  PARTS.map(([k,n,it])=>{const v=x.s[k];return `<div class="bar ${v!=null&&v<30?'low':''}"><div><span>${n}</span><b>${v==null?'無資料':Math.round(v)}</b></div><div class="track"><i style="width:${v??0}%"></i></div><p class="mute">${it.map(([f,l,u])=>l+' '+(x[f]==null?(f==='pe'&&x.eps<0?'虧損不適用':'無資料'):fmt(x[f])+u)).join('，')}</p></div>`}).join('')+
+  PARTS.map(([k,n,it])=>{const v=x.s[k];return `<div class="bar ${v!=null&&v<30?'low':''}"><div><span>${n}</span><b>${v==null?'無資料':Math.round(v)}</b></div><div class="track"><i style="width:${v??0}%"></i></div><p class="mute">${it.map(([f,l,u])=>l+' '+(x[f]==null?(f==='pe'?'不適用（近四季沒有獲利）':'無資料'):f==='dy'&&x[f]===0?'0%（證交所未列）':fmt(x[f])+u)).join('，')}</p></div>`}).join('')+
   `</div></div>`+(x.w.length?`<div class="warn">${x.w.map(w=>`<p><b>${esc(w[0])}</b>　${esc(w[1])}</p>`).join('')}</div>`:'')+(x.wide?'<p class="mute" style="margin-top:16px">部分指標的同業家數太少，已改跟全體上市公司比較。</p>':'');
   const rows=g.slice(0,10);if(r>10)rows.push(x);
   $('peers').hidden=!g.length;$('ph').textContent=x.i+'排名';
