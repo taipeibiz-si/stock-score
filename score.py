@@ -18,6 +18,10 @@ CORE = {
 SHEETS = ["ci", "basi", "bd", "fh", "ins", "mim"]   # 資產負債表，依行業分六張
 MIN_PEERS = 8        # 同產業少於這個家數，改跟全體上市公司比
 LOSS_CAP = 40        # 虧損公司的獲利分數上限
+# 營收起伏大、單月年增率參考性低的產業：成長只看累計營收，並往 50 分拉近一半
+LUMPY = {"建材營造", "金融保險業"}
+BUILDER = "建材營造"
+SPIKE = 100          # 建設股累計營收年增達這個百分比，視為集中交屋入帳
 TW = timezone(timedelta(hours=8))
 OFFLINE = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -145,17 +149,28 @@ def build(raw, sheets, punish, notice, today):
         for g, xs in groups.items():
             indv[g][k] = sorted(x[k] for x in xs if x[k] is not None)
     for x in out:
-        s, wide = {}, False
+        s, wide, adj = {}, False, []
         for part, items in PARTS.items():
             tot = wt = 0
             for k, w, up in items:
                 if x[k] is None: continue
+                if k == "yoy" and x["i"] in LUMPY and x["ytd"] is not None: continue
                 pool = indv[x["i"]][k]
                 if len(pool) < MIN_PEERS:
                     pool, wide = allv[k], True
                 z = pct(pool, x[k])
                 tot += w * (z if up else 100 - z); wt += w
             s[part] = round(tot / wt, 1) if wt else None
+        if x["i"] in LUMPY and s["growth"] is not None:
+            s["growth"] = round(50 + (s["growth"] - 50) / 2, 1)
+            adj.append("這個產業的營收起伏大，成長分數只看累計營收，並往中間拉近一半。")
+        if x["i"] == BUILDER and x["ytd"] is not None and x["ytd"] >= SPIKE:
+            # 交屋年度的獲利衝高、本益比偏低，多半不能持續；只調降高於 50 的分數
+            for part in ("profit", "value"):
+                if s[part] is not None and s[part] > 50:
+                    s[part] = round(50 + (s[part] - 50) / 2, 1)
+            adj.append(f"累計營收年增 {x['ytd']:,.0f}%，可能是集中交屋入帳，獲利和估價高於 50 分的部分已減半。")
+        x["adj"] = adj
         if x["eps"] is not None and x["eps"] < 0 and s["profit"] is not None:
             s["profit"] = min(s["profit"], LOSS_CAP)
         x["s"], x["wide"] = s, wide
