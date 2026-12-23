@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [score.py, index.html, .github/workflows/update.yml]
+    paths: [score.py, test_score.py, index.html, .github/workflows/update.yml]
 permissions:
   contents: write
   pages: write
@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: 測試計分規則
+        run: python test_score.py
       - name: 抓資料並計分
         run: python score.py
       - name: 存檔

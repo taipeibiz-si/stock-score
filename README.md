@@ -13,6 +13,7 @@
 ## 檔案
 
 - `score.py`：抓證交所、櫃買中心、公開資訊觀測站的資料並計分。要改計分方式，改裡面的 `PARTS`。
+- `test_score.py`：計分規則的自動測試，沒通過就不會更新網頁。
 - `index.html`：查詢網頁。三種偏好的權重在 `MODES`。
 - `.github/workflows/update.yml`：週一到週五台灣時間 18:23、22:41 自動更新。
 - `data.json`、`history/`：自動產生，`history` 每個交易日留一份紀錄。

@@ -21,7 +21,13 @@ SHEETS = ["ci", "basi", "bd", "fh", "ins", "mim"]   # 資產負債表，依行�
 MIN_PEERS = 8        # 同產業少於這個家數，改跟全體上市櫃公司比
 LOSS_CAP = 40        # 虧損公司的獲利分數上限
 # 營收起伏大、單月年增率參考性低的產業：成長只看累計營收，並往 50 分拉近一半
-LUMPY = {"建材營造", "金融保險業"}
+# 金融業依官方資產負債表的格式再分組，不同業務不放在一起比
+FIN = {"fh": "金融（銀行金控）", "basi": "金融（銀行金控）", "bd": "金融（證券期貨）",
+       "ins": "金融（產險再保）", "ci": "金融（保險經紀）", "mim": "金融（其他）"}
+BANK, SEC, INS = FIN["fh"], FIN["bd"], FIN["ins"]
+FIN_GROUPS = set(FIN.values())
+MIN_FIN = 4          # 金融分組的家數本來就少，下限放寬
+LUMPY = {"建材營造"} | FIN_GROUPS
 BUILDER = "建材營造"
 SPIKE = 100          # 建設股累計營收年增達這個百分比，視為集中交屋入帳
 SAME = {"金融業": "金融保險業"}     # 上市與上櫃叫法不同的產業，合併比較
@@ -126,11 +132,42 @@ def roc(s):
 
 
 def pct(values, x):
-    """x 在 values 裡的百分位（0～100），同分取中間。"""
-    lo, hi = bisect_left(values, x), bisect_right(values, x)
-    if len(values) < 2:
-        return 50.0
-    return 100 * (lo + (hi - lo - 1) / 2) / (len(values) - 1)
+    """x 在 values 裡的百分位。取名次的中點，家數少時不會給出 0 或 100 這種極端分數。"""
+    return 100 * (bisect_left(values, x) + bisect_right(values, x)) / 2 / len(values)
+
+
+def half(v):
+    return round(50 + (v - 50) / 2, 1)
+
+
+def refresh(e, b, r, inc):
+    """證券期貨業：用財報之後的月營收，把每股盈餘和淨值推估到最新月份。
+    推估 = 財報淨利 + 之後的營收 - 之後的費用（按前幾季平均）。無法可靠推估時回傳 None。"""
+    q, year = num(e.get("季別")), num(e.get("年度"))
+    ym = str(r.get("資料年月") or "")
+    eps, nav, ni = num(pick(e, "基本每股盈餘")), num(pick(b, "每股參考淨值")), num(e.get("稅後淨利"))
+    ni = num(inc.get("淨利（損）歸屬於母公司業主")) or ni
+    income, cost = num(inc.get("收益")), num(inc.get("支出及費用"))
+    cur, prev = num(r.get("營業收入-當月營收")), num(r.get("營業收入-上月營收"))
+    cum = num(r.get("累計營業收入-當月累計營收"))
+    if len(ym) != 5 or None in (q, year, eps, nav, ni, income, cost, cur, prev, cum) or not eps or not income:
+        return None
+    if (e.get("年度"), e.get("季別")) != (inc.get("年度"), inc.get("季別")):
+        return None
+    month, after = int(ym[3:]), int(ym[3:]) - int(q) * 3
+    if int(ym[:3]) != year or after < 0 or after > 3:
+        return None
+    # 扣回季後營收，必須跟財報的收益對得起來，才代表兩邊口徑相同
+    back = {0: cum, 1: cum - cur, 2: cum - cur - prev}.get(after)
+    if back is not None and abs(back / income - 1) > .03:
+        return None
+    later = cum - income
+    shares = ni / eps
+    delta = (later - cost / (q * 3) * after) / shares if after else 0
+    if nav + delta <= 0:
+        return None
+    return {"eps": round(eps + delta, 2), "nav": round(nav + delta, 2), "month": month,
+            "later": round(later / 1e5, 1), "after": after}
 
 
 # 分項：(指標, 分項內比重, 越高越好?)
@@ -141,9 +178,15 @@ PARTS = {
     "safety": [("debt", 1, 0)],
     "yield": [("dy", 1, 1)],
 }
+# 金融業的毛利率沒有意義，改用各自適合的指標
+SPECIAL = {
+    BANK: {"profit": [("roe", .6, 1), ("roa", .4, 1)]},
+    SEC: {"profit": [("roe", 1, 1)], "value": [("pbx", 1, 0)]},   # 本益比會被評價損益扭曲，不計分
+    INS: {"profit": [("roe", 1, 1)]},
+}
 
 
-def build(raw, sheets, punish, notice, today, otc=frozenset()):
+def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
     info, rev, eps, mar = (index(raw[k]) for k in ("info", "rev", "eps", "margin"))
     ratio, price = index(raw["ratio"], "Code"), index(raw["price"], "Code")
     out = []
@@ -155,13 +198,17 @@ def build(raw, sheets, punish, notice, today, otc=frozenset()):
         nav = num(pick(b, "每股參考淨值"))
         same = (e.get("年度"), e.get("季別")) == (b.get("年度"), b.get("季別"))
         ta, tl = num(pick(b, "資產總額", "資產總計")), num(pick(b, "負債總額", "負債總計"))
+        ind = industry(r.get("產業別") or e.get("產業別"), c.get("公司簡稱"))
+        if ind == "金融保險業":
+            ind = FIN.get(b.get("_type"), ind)
+        est = refresh(e, b, r, (income or {}).get(code, {})) if ind == SEC else None
         close, chg = num(p.get("ClosingPrice")), num(p.get("Change"))
         pe, pb = num(v.get("PEratio")), num(v.get("PBratio"))
         x = {
             "c": code, "n": str(c.get("公司簡稱") or c.get("公司名稱") or "").strip(),
             "m": "上櫃" if code in otc else "上市",
             "f": str(c.get("公司名稱") or "").strip(),
-            "i": industry(r.get("產業別") or e.get("產業別"), c.get("公司簡稱")),
+            "i": ind,
             "close": close,
             "chg": round(100 * chg / (close - chg), 2) if close and chg is not None and close - chg > 0 else None,
             "eps": ep, "fq": f"{e.get('年度')}Q{e.get('季別')}" if e else None,
@@ -173,8 +220,17 @@ def build(raw, sheets, punish, notice, today, otc=frozenset()):
             "pe": pe if pe and pe > 0 else None, "pb": pb if pb and pb > 0 else None,
             "debt": 100 * tl / ta if ta and tl is not None else None,
             # 有估價資料但殖利率空白：視為沒有配發現金股利，以 0 計
+            "roa": None, "pbx": pb if pb and pb > 0 else None,
             "dy": num(v.get("DividendYield")) or (0.0 if pb and pb > 0 else None),
         }
+        if ind in FIN_GROUPS and ind != FIN["ci"]:
+            x["gm"] = x["om"] = None
+        if ind == BANK and ta and q and num(e.get("稅後淨利")) is not None:
+            x["roa"] = 100 * num(e.get("稅後淨利")) * 4 / q / ta
+        if est:
+            x["est"] = est
+            x["roe"] = 100 * est["eps"] * 12 / est["month"] / est["nav"]
+            if close: x["pbx"] = close / est["nav"]
         w = []
         if code in punish: w.append(["處置股票", punish[code]])
         if code in notice: w.append(["注意股票", "最近一次公布的注意股名單"])
@@ -184,7 +240,7 @@ def build(raw, sheets, punish, notice, today, otc=frozenset()):
         x["w"] = w
         out.append(x)
 
-    keys = [k for part in PARTS.values() for k, _, _ in part]
+    keys = [k for part in PARTS.values() for k, _, _ in part] + ["roa", "pbx"]
     allv, indv = {}, defaultdict(dict)
     groups = defaultdict(list)
     for x in out:
@@ -195,28 +251,46 @@ def build(raw, sheets, punish, notice, today, otc=frozenset()):
             indv[g][k] = sorted(x[k] for x in xs if x[k] is not None)
     for x in out:
         s, wide, adj = {}, False, []
-        for part, items in PARTS.items():
+        fin = x["i"] in FIN_GROUPS
+        for part, items in {**PARTS, **SPECIAL.get(x["i"], {})}.items():
             tot = wt = 0
             for k, w, up in items:
                 if x[k] is None: continue
                 if k == "yoy" and x["i"] in LUMPY and x["ytd"] is not None: continue
                 pool = indv[x["i"]][k]
-                if len(pool) < MIN_PEERS:
+                if len(pool) < (MIN_FIN if fin else MIN_PEERS):
                     pool, wide = allv[k], True
                 z = pct(pool, x[k])
                 tot += w * (z if up else 100 - z); wt += w
             s[part] = round(tot / wt, 1) if wt else None
         if x["i"] in LUMPY and s["growth"] is not None:
-            s["growth"] = round(50 + (s["growth"] - 50) / 2, 1)
+            s["growth"] = half(s["growth"])
             adj.append("這個產業的營收起伏大，成長分數只看累計營收，並往中間拉近一半。")
         if x["i"] == BUILDER and x["ytd"] is not None and x["ytd"] >= SPIKE:
             # 交屋年度的獲利衝高、本益比偏低，多半不能持續；只調降高於 50 的分數
             for part in ("profit", "value"):
                 if s[part] is not None and s[part] > 50:
-                    s[part] = round(50 + (s[part] - 50) / 2, 1)
+                    s[part] = half(s[part])
             adj.append(f"累計營收年增 {x['ytd']:,.0f}%，可能是集中交屋入帳，獲利和估價高於 50 分的部分已減半。")
+        if fin and s["safety"] is not None and x["i"] != FIN["ci"]:
+            s["safety"] = half(s["safety"])
+            adj.append("金融業負債高是業務性質，負債比參考性低，財務安全分數往中間拉近一半。"
+                       + ("銀行應另看資本適足率，這裡沒有這項資料。" if x["i"] == BANK else ""))
+        if x["i"] == SEC:
+            if x.get("est"):
+                t = x["est"]
+                if t["after"]:
+                    adj.append(f"第三季".replace("三", "一二三四"[int(x["fq"][-1]) - 1]) + f"財報後的營收為 {t['later']:,.1f} 億元，"
+                               f"推估今年累計每股盈餘由 {x['eps']:.2f} 元變為 {t['eps']:.2f} 元。獲利和淨值比以推估值計分，非公司公布數字。")
+            elif s["profit"] is not None:
+                s["profit"] = half(s["profit"])
+                adj.append("目前無法用月營收更新財報之後的損益，獲利分數往中間拉近一半。")
+            adj.append("券商獲利含持股評價損益，本益比容易失真，不列入計分。")
+        if x["i"] == INS:
+            adj.append("產險獲利含投資損益，財報之後的變動還沒反映在分數裡。")
         x["adj"] = adj
-        if x["eps"] is not None and x["eps"] < 0 and s["profit"] is not None:
+        now_eps = x["est"]["eps"] if x.get("est") else x["eps"]
+        if now_eps is not None and now_eps < 0 and s["profit"] is not None:
             s["profit"] = min(s["profit"], LOSS_CAP)
         x["s"], x["wide"] = s, wide
         for k in keys:
@@ -242,12 +316,17 @@ def check(d, floor):
         if have < need: raise SystemExit(f"{k} 只有 {have:.0%} 有資料，可能是欄位改名，停止更新")
 
 
+def tag(rows, kind):
+    return {k: dict(v, _type=kind) for k, v in index(rows).items()}
+
+
 def main():
     today = datetime.now(TW)
     raw = {k: get(p) for k, p in CORE.items()}
     sheets = {}
     for t in SHEETS:
-        sheets.update(index(get("opendata/t187ap07_L_" + t)))
+        sheets.update(tag(get("opendata/t187ap07_L_" + t), t))
+    income = {} if OFFLINE else index(get("opendata/t187ap06_L_bd"))
     plist, nlist, otc = get("announcement/punish"), get("announcement/notice"), set()
     if not OFFLINE:
         for key, name in {"info": "t187ap03_O", "rev": "t187ap05_O", "eps": "t187ap14_O", "margin": "t187ap17_O"}.items():
@@ -255,7 +334,8 @@ def main():
             if key == "info": otc = set(index(rows))
             raw[key] = raw[key] + rows
         for t in SHEETS:
-            sheets.update(index(fetch(f"{MOPS}t187ap07_O_{t}.csv")))
+            sheets.update(tag(fetch(f"{MOPS}t187ap07_O_{t}.csv"), t))
+        income.update(index(fetch(MOPS + "t187ap06_O_bd.csv")))
         try:
             price, ratio, p2, n2 = otc_market()
         except Exception as e:
@@ -270,7 +350,7 @@ def main():
         if len(se) == 2 and roc(se[0]) <= now <= roc(se[1]):
             punish[str(r.get("Code")).strip()] = f"處置期間 {roc(se[0])}～{roc(se[1])}"
     notice = {str(r.get("Code")).strip() for r in nlist} - {""}
-    d = build(raw, sheets, punish, notice, today, otc)
+    d = build(raw, sheets, punish, notice, today, otc, income)
     check(d, 1 if OFFLINE else 900)
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
