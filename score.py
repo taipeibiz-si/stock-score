@@ -335,6 +335,37 @@ def check(d, floor):
         if have < need: raise SystemExit(f"{k} 只有 {have:.0%} 有資料，可能是欄位改名，停止更新")
 
 
+def closed_days(rows):
+    """從證交所的開休市日曆挑出休市日；「開始交易日」「最後交易日」有開市，要排除。"""
+    return {roc(r.get("Date")) for r in rows
+            if not re.search("開始交易|最後交易", str(r.get("Name")))} - {""}
+
+
+def next_open(day, closed):
+    d = datetime.strptime(day, "%Y-%m-%d")
+    while True:
+        d += timedelta(days=1)
+        s = d.strftime("%Y-%m-%d")
+        if d.weekday() < 5 and s not in closed:
+            return s
+
+
+def calendar():
+    """證交所每年 12 月就換成隔年的日曆，所以把看過的休市日累積存起來。"""
+    try:
+        with open("holidays.json", encoding="utf-8") as f:
+            days = set(json.load(f))
+    except FileNotFoundError:
+        days = {"2026-12-25"}      # 行憲紀念日；開始使用時官方日曆已換成 2027 年
+    try:
+        days |= closed_days(get("holidaySchedule/holidaySchedule"))
+    except Exception as e:
+        print(f"  休市日曆抓取失敗，沿用已存的：{e}")
+    with open("holidays.json", "w", encoding="utf-8") as f:
+        json.dump(sorted(days), f, indent=0)
+    return days
+
+
 def tag(rows, kind):
     return {k: dict(v, _type=kind) for k, v in index(rows).items()}
 
@@ -368,6 +399,8 @@ def main():
     notice = {str(r.get("Code")).strip() for r in nlist} - {""}
     d = build(raw, sheets, punish, notice, today, otc, income)
     check(d, 1 if OFFLINE else 900)
+    if not OFFLINE and d["price_date"]:
+        d["due"] = next_open(d["price_date"], calendar())   # 下一個應該有新行情的日子
     with open("data.json", "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
     os.makedirs("history", exist_ok=True)    # 每天存一份，日後可以畫走勢

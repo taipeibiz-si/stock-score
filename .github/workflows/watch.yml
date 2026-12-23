@@ -1,0 +1,31 @@
+name: 檢查有沒有更新
+on:
+  schedule:            # GitHub 用 UTC；台灣時間 = UTC + 8
+    - cron: "7 12 * * 1-5"    # 台灣 20:07
+    - cron: "37 15 * * 1-5"   # 台灣 23:37
+  workflow_dispatch:
+    inputs:
+      test:
+        description: 只寄一則測試通知
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+  actions: write
+concurrency:
+  group: watch
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python watch.py ${{ inputs.test && 'test' || '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}

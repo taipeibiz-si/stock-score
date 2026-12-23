@@ -31,4 +31,24 @@ assert s.growth({"營業收入-去年同月增減(%)": "25", "營業收入-去�
 d = s.punished([{"Code": "1", "DispositionPeriod": "1151223~1151230"}, {"Code": "1", "DispositionPeriod": "115/12/18～115/12/24"},
                 {"Code": "2", "DispositionPeriod": "1151216~1151222"}, {"Code": "3", "DispositionPeriod": "1151224~1151230"}], "2026-12-23")
 assert d == {"1": "處置期間 2026-12-18～2026-12-30", "3": "處置期間 2026-12-24～2026-12-30"}, d
+# 休市日曆：有開市的項目要排除，週末和連假要跳過
+c = s.closed_days([{"Name": "中華民國開國紀念日", "Date": "1160101"}, {"Name": "國曆新年開始交易日", "Date": "1160104"},
+                   {"Name": "農曆春節前最後交易日", "Date": "1160201"}, {"Name": "市場無交易，僅辦理結算交割作業", "Date": "1160202"}])
+assert c == {"2027-01-01", "2027-02-02"}, c
+assert s.next_open("2026-12-24", {"2026-12-25"}) == "2026-12-28" and s.next_open("2026-12-31", c) == "2027-01-04"
+assert s.next_open("2026-12-22", c) == "2026-12-23"
+
+# 守門程式：該叫才叫
+import watch as w
+from datetime import datetime
+ok = {"price_date": "2026-12-23", "otc_date": "2026-12-23", "due": "2026-12-24", "stocks": [{"c": "2330"}] * 2000}
+now = datetime(2026, 12, 23, 20, 7, tzinfo=s.TW)
+assert w.problems(ok, "2026-12-23", "2026-12-23", now) == []
+assert w.problems(ok, None, None, now) == [], "查不到官方日期時，沒過期就不叫"
+assert w.problems(ok, "2026-12-23", "2026-12-23", now.replace(day=25)) == [], "官方沒有新行情（休市）就不叫"
+assert len(w.problems(ok, "2026-12-24", "2026-12-24", now.replace(day=24))) == 2, "上市上櫃都落後"
+assert len(w.problems(dict(ok, otc_date="2026-12-22"), "2026-12-23", "2026-12-23", now)) == 1, "只有上櫃落後"
+assert len(w.problems(ok, None, None, now.replace(day=25))) == 1, "官方連不上，但已經過期"
+assert len(w.problems(dict(ok, stocks=[{"c": "2330"}] * 900), "2026-12-23", None, now)) == 1, "公司變少"
+assert len(w.problems(None, "2026-12-23", None, now)) == 1, "網頁打不開"
 print("測試全部通過")

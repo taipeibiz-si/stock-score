@@ -3,10 +3,11 @@ on:
   schedule:            # GitHub 用 UTC；台灣時間 = UTC + 8
     - cron: "23 10 * * 1-5"   # 台灣 18:23
     - cron: "41 14 * * 1-5"   # 台灣 22:41，補跑一次
+    - cron: "47 22 * * 1-5"   # 台灣隔天清晨 06:47，再補一次
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [score.py, test_score.py, index.html, .github/workflows/update.yml]
+    paths: [score.py, test_score.py, watch.py, index.html, .github/workflows/update.yml]
 permissions:
   contents: write
   pages: write
@@ -36,7 +37,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json history
+          git add data.json history holidays.json
           git diff --cached --quiet || (git commit -m "更新評分資料" && git pull --rebase && git push)
       - name: 準備網頁
         run: mkdir _site && cp index.html data.json _site/
