@@ -1,20 +1,21 @@
-name: 測試櫃買中心資料
+name: 測試原始資料
 on:
   push:
     branches: [probe-tpex]
 permissions:
-  contents: write
+  contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python score.py
-      - run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data.json && git commit -qm "測試結果" && git push
+      - run: python dump.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: raw
+          path: raw
+          retention-days: 1

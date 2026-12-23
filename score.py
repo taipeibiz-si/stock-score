@@ -24,6 +24,7 @@ LOSS_CAP = 40        # 虧損公司的獲利分數上限
 LUMPY = {"建材營造", "金融保險業"}
 BUILDER = "建材營造"
 SPIKE = 100          # 建設股累計營收年增達這個百分比，視為集中交屋入帳
+SAME = {"金融業": "金融保險業"}     # 上市與上櫃叫法不同的產業，合併比較
 TW = timezone(timedelta(hours=8))
 OFFLINE = sys.argv[1] if len(sys.argv) > 1 else None
 
@@ -105,6 +106,13 @@ def pick(row, *names):
     return None
 
 
+def industry(name, short):
+    name = str(name or "").strip()
+    if not name:
+        return "存託憑證" if str(short or "").strip().endswith("-DR") else "未分類"
+    return SAME.get(name, name)
+
+
 def index(rows, key="公司代號"):
     return {str(r.get(key, "")).strip(): r for r in rows if str(r.get(key, "")).strip()}
 
@@ -153,7 +161,7 @@ def build(raw, sheets, punish, notice, today, otc=frozenset()):
             "c": code, "n": str(c.get("公司簡稱") or c.get("公司名稱") or "").strip(),
             "m": "上櫃" if code in otc else "上市",
             "f": str(c.get("公司名稱") or "").strip(),
-            "i": str(r.get("產業別") or e.get("產業別") or "未分類").strip(),
+            "i": industry(r.get("產業別") or e.get("產業別"), c.get("公司簡稱")),
             "close": close,
             "chg": round(100 * chg / (close - chg), 2) if close and chg is not None and close - chg > 0 else None,
             "eps": ep, "fq": f"{e.get('年度')}Q{e.get('季別')}" if e else None,
