@@ -44,6 +44,23 @@ assert got["A"]["roe"] == 30 and got["A"]["roe_s"] == 6 and got["A"]["pe_s"] == 
 assert got["A"]["s"]["profit"] < got["B"]["s"]["profit"] and got["A"]["s"]["value"] < got["B"]["s"]["value"]
 assert "core" not in got["B"] and "core" not in got["C"], "本業為主、稅後虧損的都不標記"
 assert got["D"]["roe_s"] == 0 and got["D"]["pe_s"] == 9999 and got["D"]["w"][0][0] == "獲利多來自業外"
+# 本益比失真提醒：去年第四季獲利特別高才提醒，而且不影響分數
+assert round(s.pe_doubt(75.2, 8.55, 3.74, 3), 1) == 15.1, "瑞耘：去年第四季賣舊廠"
+assert s.pe_doubt(41.4, 13.35, 2.43, 3) is None, "眾福科：正常"
+assert s.pe_doubt(75.2, 8.55, 3.74, 4) is None and s.pe_doubt(75.2, 8.55, 3.74, 2) is None, "只看第三季財報"
+assert s.pe_doubt(10, 26, .1, 3) is None, "每股差距太小不提醒"
+for bad in ((None, 8, 3, 3), (75, None, 3, 3), (75, 8, None, 3), (75, 8, -1, 3), (75, 0, 3, 3), (75, 8, 3, None)):
+    assert s.pe_doubt(*bad) is None, bad
+def pair(price, pe="8.55"):
+    c = one("E", "100", "0", "3.74"); c[3]["PEratio"] = pe
+    z = dict(raw, info=raw["info"] + [c[0]], rev=raw["rev"] + [c[1]], eps=raw["eps"] + [c[2]], ratio=raw["ratio"] + [c[3]],
+             price=[{"Code": "E", "ClosingPrice": price, "Change": "0"}])
+    sh = {**{k[0]["公司代號"]: k[4] for k in cs}, "E": c[4]}
+    return {x["c"]: x for x in s.build(z, sh, {}, set(), __import__("datetime").datetime(2026, 12, 23))["stocks"]}
+hi, lo = pair("75.2"), pair("33")
+assert any("約 15 倍" in a for a in hi["E"]["adj"]) and not any("失真" in a for a in lo["E"]["adj"])
+assert any("超過 100 倍" in a for a in pair("900")["E"]["adj"]), "倍數太誇張時只寫超過 100 倍"
+assert all(hi[k]["s"] == lo[k]["s"] for k in hi), "提醒不能改變任何公司的分數"
 # 去年營收為負或 0，年增率不採用
 assert s.growth({"營業收入-去年同月增減(%)": "250", "營業收入-去年當月營收": "-100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") is None
 assert s.growth({"營業收入-去年同月增減(%)": "25", "營業收入-去年當月營收": "100"}, "營業收入-去年同月增減", "營業收入-去年當月營收") == 25

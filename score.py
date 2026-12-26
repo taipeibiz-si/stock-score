@@ -194,6 +194,16 @@ def kept(share):
     return 1.0 if share is None else max(0.0, min(1.0, 2 * share))
 
 
+def pe_doubt(close, pe, ep, q):
+    """官方本益比含去年第四季。從股價和本益比回推那一季的 EPS，如果至少是今年平均單季的 2 倍，
+    就回傳用今年 EPS 換算的本益比，供網頁提醒；不影響分數。
+    只看第三季財報：全年財報出來後，近四季就不含去年了。每股不到 0.3 元的差距可能只是小數誤差，不提醒。"""
+    if q != 3 or None in (close, pe, ep) or close <= 0 or pe <= 0 or ep <= 0:
+        return None
+    last = close / pe - ep
+    return close / (ep / 3 * 4) if last > .3 and last >= 2 * ep / 3 else None
+
+
 def half(v):
     return round(50 + (v - 50) / 2, 1)
 
@@ -300,6 +310,9 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             x["core"] = 100 * share
             if x["roe"] is not None: x["roe_s"] = x["roe"] * k
             if x["pe"]: x["pe_s"] = min(x["pe"] / k, 9999.0) if k else 9999.0
+        if ind != SEC:      # 證券業的本益比不計分，不用提醒
+            doubt = pe_doubt(close, pe, ep, q)
+            if doubt: x["pe_y"] = doubt
         if est:
             x["est"] = est
             x["roe"] = 100 * est["eps"] * 12 / est["month"] / est["nav"]
@@ -365,6 +378,10 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             adj.append("產險獲利含投資損益，財報之後的變動還沒反映在分數裡。")
         if x.get("core") is not None:
             adj.append("計分時，業外獲利最多採計到跟本業一樣多，ROE 和本益比都依此調整。官方資料分不出業外是一次性的，還是轉投資公司每年都有的獲利；以轉投資為主的公司可能被低估。")
+        if x.get("pe_y"):
+            times = "超過 100" if x["pe_y"] > 100 else f"約 {x['pe_y']:,.0f}"
+            adj.append(f"本益比可能失真：去年第四季獲利明顯高於今年平均，可能含一次性收入、旺季或股數變動。"
+                       f"用今年獲利換算{times} 倍。這只是提醒，不影響分數。")
         x["adj"] = adj
         now_eps = x["est"]["eps"] if x.get("est") else x["eps"]
         if now_eps is not None and now_eps < 0:
@@ -374,7 +391,7 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
         x["s"], x["wide"] = s, wide
         for k in keys:
             if x[k] is not None: x[k] = round(x[k], 2)
-        for k in ("core", "roe_s", "pe_s"):
+        for k in ("core", "roe_s", "pe_s", "pe_y"):
             if k in x: x[k] = round(x[k], 2)
     def last(keep): return max(filter(None, (roc(r.get("Date")) for r in raw["price"] if keep(r))), default="")
     return {"updated": today.strftime("%Y-%m-%d %H:%M"), "price_date": last(lambda r: r["Code"] not in otc and not r.get("_otc")),
