@@ -49,10 +49,13 @@ table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:t
 th,td{text-align:right;padding:4px 6px;border-bottom:1px solid var(--line)}th:nth-child(2),td:nth-child(2){text-align:left}th:first-child,td:first-child{text-align:left;width:52px}
 td button{background:none;border:0;padding:0;min-height:44px;text-align:left;color:var(--sky);text-decoration:underline;text-underline-offset:4px}
 tr.me{background:var(--up)}
+td small{display:block;color:#ff9dba;font-size:13px;padding-bottom:6px}.modes button[hidden]{display:none}
 .how{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 36px;margin-top:14px}.how b{color:var(--sky)}
 footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
 </style>
 <section id="peers" hidden><div class="in"><h2 id="ph"></h2><table><thead><tr><th>名次</th><th>公司</th><th>總分</th><th>收盤</th></tr></thead><tbody id="pt"></tbody></table></div></section>
+<section id="top" hidden><div class="in"><h2>排行榜</h2><div class="modes" id="tabs" role="group" aria-label="排行榜種類"></div><p class="mute" id="tnote" style="margin-top:12px"></p>
+<table><thead id="th"></thead><tbody id="tt"></tbody></table><div class="modes"><button id="more"></button></div></div></section>
 <section><div class="in"><h2>分數怎麼來的</h2><div class="how">
 <p><b>跟同產業比。</b>90 分代表贏過約九成同業。同業不到 8 家（金融分組為 4 家）時，改跟全體上市櫃公司比。</p>
 <p><b>獲利</b>看年化 ROE、毛利率、營業利益率。</p>
@@ -67,7 +70,8 @@ footer{padding:20px 0 40px;background:var(--deep)}a{color:var(--sky)}
 <p><b>缺資料不當 0 分。</b>缺的項目不計，其餘按比重重算；缺太多就不給總分。</p>
 <p><b>沒有算進去的：</b>現金流量、法人買賣、產業前景、經營團隊和突發消息。</p>
 </div></div></section>
-<footer><div class="in mute"><p id="when"></p><p>資料來源：<a href="https://openapi.twse.com.tw/">臺灣證券交易所</a>、<a href="https://www.tpex.org.tw/openapi/">證券櫃檯買賣中心</a>、<a href="https://mops.twse.com.tw/">公開資訊觀測站</a>。包含上市和上櫃公司，不含興櫃和 ETF。評分規則是自訂的，用來初步篩選，不預測漲跌，也不是買賣建議。資料可能延遲或有誤，請以官方公告為準。</p></div></footer>
+<footer><div class="in mute"><p id="when"></p><p>資料來源：<a href="https://openapi.twse.com.tw/">臺灣證券交易所</a>、<a href="https://www.tpex.org.tw/openapi/">證券櫃檯買賣中心</a>、<a href="https://mops.twse.com.tw/">公開資訊觀測站</a>。包含上市和上櫃公司，不含興櫃和 ETF。評分規則是自訂的，用來初步篩選，不預測漲跌，也不是買賣建議。資料可能延遲或有誤，請以官方公告為準。</p>
+<p style="margin-top:10px">財報公布期限：第一季 5 月 15 日、第二季 8 月 14 日、第三季 11 月 14 日，年報次年 3 月 31 日。例外：金控公司第一季 5 月 30 日、第三季 11 月 29 日；金融保險業和外國企業來台第一上市（櫃）公司第二季 8 月 31 日；金融保險業和資本額 100 億元以上的公司，年報要在 3 月中旬前公布。遇假日順延，財報公布後分數才會跟著變。</p></div></footer>
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -76,9 +80,22 @@ const PARTS=[['profit','獲利',[['roe','年化 ROE','%'],['roa','年化 ROA','%
 const LOSS_CAP=40;
 let D=null,mode='balanced',cur='',hits=[],at=0;
 try{const m=localStorage.getItem('score-mode');if(MODES[m])mode=m}catch{}
-const total=x=>{const w=MODES[mode][1];let t=0,n=0;for(const k in w)if(x.s[k]!=null){t+=x.s[k]*w[k];n+=w[k]}return x.s.profit!=null&&n>=60?t/n:null};
+const total=(x,m=mode)=>{const w=MODES[m][1];let t=0,n=0;for(const k in w)if(x.s[k]!=null){t+=x.s[k]*w[k];n+=w[k]}return x.s.profit!=null&&n>=60?t/n:null};
 const rank=()=>{for(const x of D.stocks){x.raw=total(x);x.t=x.raw!=null&&x.loss?Math.min(x.raw,LOSS_CAP):x.raw}D.sorted=D.stocks.filter(x=>x.t!=null).sort((a,b)=>b.t-a.t||b.raw-a.raw)};
 const fmt=v=>v==null?'無資料':v.toLocaleString('zh-TW',{maximumFractionDigits:Math.abs(v)<10?2:1});
+const ELEC=new Set(['半導體業','電腦及週邊設備業','光電業','通信網路業','電子零組件業','電子通路業','資訊服務業','其他電子業']);
+const TABS={all:'全體前 100',elec:'電子類前 50',tri:'三模式都前 100'};
+let tab='all',full=false,places=null;
+function board(){
+  if(!places){places={};for(const m in MODES){const s=D.stocks.map(x=>{const v=total(x,m);return[x,v!=null&&x.loss?Math.min(v,LOSS_CAP):v,v]}).filter(a=>a[1]!=null).sort((a,b)=>b[1]-a[1]||b[2]-a[2]);places[m]=new Map(s.map((a,i)=>[a[0],i+1]))}}
+  const tri=tab==='tri',pos=x=>Object.keys(MODES).map(m=>places[m].get(x)??9999),worst=x=>Math.max(...pos(x));
+  const all=tri?D.stocks.filter(x=>worst(x)<=100).sort((a,b)=>worst(a)-worst(b)||pos(a)[0]-pos(b)[0]):tab==='elec'?D.sorted.filter(x=>ELEC.has(x.i)).slice(0,50):D.sorted.slice(0,100);
+  $('top').hidden=false;
+  $('tabs').innerHTML=Object.entries(TABS).map(([k,n])=>`<button data-t="${k}" aria-pressed="${k===tab}">${n}</button>`).join('');
+  $('tnote').textContent=(tri?`三種模式的全體名次都在前 100 名，目前有 ${all.length} 家，依三個名次中最差的排序。`:`依「${MODES[mode][0]}」模式的總分排序，換上方的模式，名次會跟著變。`)+(tab==='elec'?'電子類是證交所的八個電子分類，不含數位雲端。':'')+'每次更新行情後重算，不是買賣建議。';
+  $('th').innerHTML='<tr>'+['名次','公司',...(tri?['均衡','存股','成長']:['總分','收盤'])].map(t=>`<th>${t}</th>`).join('')+'</tr>';
+  $('tt').innerHTML=all.slice(0,full?100:20).map((x,i)=>`<tr><td>${i+1}</td><td><button data-c="${esc(x.c)}">${esc(x.n)} ${esc(x.c)}</button>${x.w.length?`<small>${x.w.map(w=>esc(w[0])).join('、')}</small>`:''}</td>`+(tri?pos(x):[Math.round(x.t),x.close==null?'－':fmt(x.close)]).map(v=>`<td>${v}</td>`).join('')+'</tr>').join('');
+  $('more').hidden=all.length<=20;$('more').textContent=full?'只看前 20 名':`顯示全部 ${all.length} 名`}
 function modes(){const w=MODES[mode][1];$('modes').innerHTML=Object.entries(MODES).map(([k,[n]])=>`<button data-m="${k}" aria-pressed="${k===mode}">${n}</button>`).join('')+`<p class="mute" style="align-self:center">${PARTS.map(p=>p[1]+' '+w[p[0]]+'%').join('、')}</p>`}
 function show(code){
   const x=D.stocks.find(s=>s.c===code);if(!x)return;cur=code;$('msg').hidden=true;
@@ -104,14 +121,17 @@ $('q').addEventListener('keydown',e=>{if(e.isComposing||$('list').hidden)return;
 $('list').addEventListener('click',e=>{const l=e.target.closest('[data-c]');if(l)go(l.dataset.c)});
 document.addEventListener('click',e=>{if(!e.target.closest('.find'))close()});
 $('pt').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){go(b.dataset.c);$('card').scrollIntoView()}});
-$('modes').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mode=b.dataset.m;try{localStorage.setItem('score-mode',mode)}catch{}modes();if(D){rank();show(cur)}});
+$('modes').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mode=b.dataset.m;try{localStorage.setItem('score-mode',mode)}catch{}modes();if(D){rank();show(cur);board()}});
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;full=false;board()}});
+$('more').addEventListener('click',()=>{full=!full;board();if(!full)$('top').scrollIntoView()});
+$('tt').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){go(b.dataset.c);$('card').scrollIntoView()}});
 addEventListener('hashchange',()=>D&&show(location.hash.slice(1)));
 modes();
 fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;rank();$('demo').hidden=!d.demo;
   const today=new Date(Date.now()+288e5).toISOString().slice(0,10);
   if(d.due&&today>d.due){$('stale').hidden=false;$('staletext').textContent=`行情停在 ${d.price_date}，可能是更新延遲或臨時休市，看分數時請留意日期。`}
   $('when').textContent=`行情日期 ${d.price_date}${d.otc_date&&d.otc_date!==d.price_date?'（上櫃為 '+d.otc_date+'）':''}，更新時間 ${d.updated}，共 ${d.stocks.length} 家公司。`;
-  const h=location.hash.slice(1),has=c=>d.stocks.some(x=>x.c===c);show(has(h)?h:has('2330')?'2330':d.sorted[0].c)
+  const h=location.hash.slice(1),has=c=>d.stocks.some(x=>x.c===c);show(has(h)?h:has('2330')?'2330':d.sorted[0].c);board()
 }).catch(()=>{$('msg').textContent='目前讀不到評分資料。如果是第一次架設，請先到 GitHub 的 Actions 執行一次「更新評分」。'});
 }
 </script></body></html>
