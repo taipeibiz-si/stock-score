@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>評分儀排行榜｜台股體質評分儀</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;700&family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#161616;--line:#333;--head:#16294a;--mark:#0f2d40;--sky:#8fd3ff;--mute:#b3b3b3}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:#eee;font:14px/1.5 "Hanken Grotesk","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{padding:12px 16px 8px}h1{margin:0;font-size:20px}p{margin:4px 0}.mute{color:var(--mute);font-size:13px}a{color:var(--sky)}
+nav{display:flex;overflow-x:auto;background:#0b0b0b;border-block:1px solid var(--line)}
+nav button{flex:none;min-height:46px;padding:0 18px;border:0;border-right:1px solid var(--line);background:none;color:#ddd;font:inherit;cursor:pointer}
+nav button[aria-pressed=true]{background:#2b2b2b;color:#fff;font-weight:700;box-shadow:inset 0 -3px var(--sky)}
+:focus-visible{outline:2px solid var(--sky);outline-offset:-2px}
+#wrap{flex:1;min-height:0;overflow:auto}
+table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:0 10px;height:36px;border:0 solid var(--line);border-width:0 1px 1px 0;text-align:right;background:var(--bg)}
+th{position:sticky;top:0;z-index:2;height:44px;padding:0;background:var(--head)}th button{width:100%;height:44px;padding:0 10px;border:0;background:none;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+.l{text-align:left}td:nth-child(1),th:nth-child(1){position:sticky;left:0;width:82px;min-width:82px;max-width:82px}td:nth-child(1),td:nth-child(2){z-index:1}
+td:nth-child(2),th:nth-child(2){position:sticky;left:82px;text-align:left;border-right:2px solid #666}th:nth-child(-n+2){z-index:3}
+td a{display:flex;align-items:center;height:36px;color:#fff;text-decoration:none}td a:hover{text-decoration:underline}
+.mark{background:var(--mark)}.mark a,.b{font-weight:700}
+#info{max-width:760px;padding:8px 16px 32px}#info dt{margin-top:12px;font-weight:700;color:var(--sky)}#info dd{margin:2px 0 0}
+</style></head><body>
+<header><h1>評分儀排行榜</h1><p class="mute" id="when">資料載入中…</p></header>
+<nav id="tabs" aria-label="排行榜種類"></nav>
+<div id="wrap" tabindex="0" role="region" aria-label="排行榜表格"><table id="tb"><thead id="th"></thead><tbody id="tt"></tbody></table>
+<dl id="info" hidden>
+<dt>排名方式</dt><dd>全體和電子類用「均衡」模式：獲利 30%、成長 25%、估價 20%、財務安全 15%、股利 10%，依未四捨五入的總分排序。</dd>
+<dt>三模式都前 100 名</dt><dd>在均衡、長期存股、成長股三種模式都排進全體前 100 名。藍底的公司三種模式都在前 50 名。「最差名次」是三個名次中最後面的一個。</dd>
+<dt>電子類</dt><dd>證交所的八個電子分類：半導體、電腦及週邊設備、光電、通信網路、電子零組件、電子通路、資訊服務、其他電子。不含「數位雲端」。</dd>
+<dt>分數意義</dt><dd>主要跟同產業比，90 分代表贏過約九成同業，不是絕對好壞。分數只反映過去的財報和股價，不預測漲跌。</dd>
+<dt>EPS、本益比、ROE</dt><dd>EPS 是今年累計，不是全年。表中都是官方或原始數字；業外獲利過高的公司，評分時會打折，並在「留意」欄註明。證券期貨業的 ROE 是推估值。</dd>
+<dt>空白和殖利率 0</dt><dd>空白是官方沒有這項數字，或資料不足沒有名次。殖利率 0 是官方沒有列出，評分時視為沒有配現金股利。</dd>
+<dt>留意欄</dt><dd>包含評分儀的警示，以及記憶體、航運等景氣循環提醒。其中循環提醒是另外整理的，不是官方警示，沒有寫也不代表沒有風險。</dd>
+<dt>沒有算進去的</dt><dd>成交量、現金流量、法人買賣、產業前景和突發消息。</dd>
+<dt>用途與來源</dt><dd>用來初步篩選，不是買賣建議。資料來自臺灣證券交易所、證券櫃檯買賣中心、公開資訊觀測站。計分規則見<a href="index.html">台股體質評分儀</a>。</dd></dl></div>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const MODES={balanced:['均衡',{profit:30,growth:25,value:20,safety:15,yield:10}],income:['長期存股',{profit:30,growth:10,value:15,safety:20,yield:25}],growth:['成長股',{profit:30,growth:45,value:10,safety:10,yield:5}]};
+const LOSS_CAP=40;
+const ELEC=new Set(['半導體業','電腦及週邊設備業','光電業','通信網路業','電子零組件業','電子通路業','資訊服務業','其他電子業']);
+const MEMORY=new Set('2451 6265 2408 5289 3006 8271 2344 4967 3260 2337 8299 4973 5351 3135 6531'.split(' '));
+const TABS={all:'全體前100名',elec:'電子類前50名',tri:'三模式都前100名',info:'說明'};
+let D,tab='all',by=null,dir=1,season='今年累計';
+const P={};
+const f=(v,d)=>v==null?'':v.toLocaleString('zh-TW',{minimumFractionDigits:d,maximumFractionDigits:d});
+function total(x,m){const w=MODES[m][1];let t=0,n=0;for(const k in w)if(x.s[k]!=null){t+=x.s[k]*w[k];n+=w[k]}return x.s.profit!=null&&n>=60?t/n:null}
+function note(x){const a=x.w.map(w=>w[0]==='獲利多來自業外'?w[1]:w[0]);
+  if(MEMORY.has(x.c))a.push('記憶體相關，留意獲利是否在高峰');
+  if(x.i==='航運業')a.push('航運受運價影響大');
+  if(x.pe_y)a.push('本益比可能失真，去年第四季獲利特別高');
+  if(x.dy>10)a.push('高殖利率不一定能維持');
+  return a.join('；')}
+// 欄位：標題、取值、小數位（null 為文字）
+const num=[['EPS',x=>x.eps,2],['本益比',x=>x.pe,1],['殖利率%',x=>x.dy,2],['年化ROE%',x=>x.roe,1],['淨值比',x=>x.pb,2],['累計營收年增%',x=>x.ytd,1],['單月營收年增%',x=>x.yoy,1],['負債比%',x=>x.debt,1]];
+const cols=()=>[[tab==='elec'?'電子名次':'均衡名次',tab==='elec'?x=>x.er:x=>x.p.balanced,0],['股票',x=>x.n,null],['代號',x=>x.c,null],...(tab==='tri'?[]:[['市場',x=>x.m,null]]),['產業',x=>x.i,null],['總分',x=>x.t,1],['收盤價',x=>x.close,2],...num.map((c,i)=>i?c:['EPS'+season,...c.slice(1)]),['存股名次',x=>x.p.income,0],['成長名次',x=>x.p.growth,0],...(tab==='tri'?[['最差名次',x=>x.worst,0]]:[]),['留意',note,null]];
+function draw(){
+  $('tabs').innerHTML=Object.entries(TABS).map(([k,n])=>`<button data-t="${k}" aria-pressed="${k===tab}">${n}</button>`).join('');
+  $('tb').hidden=tab==='info';$('info').hidden=tab!=='info';if(tab==='info'||!D)return;
+  let r=tab==='tri'?D.sorted.filter(x=>x.worst<=100):tab==='elec'?D.sorted.filter(x=>x.er&&x.er<=50):D.sorted.slice(0,100);
+  const C=cols();
+  if(by!=null){const g=C[by][1];r=[...r].sort((a,b)=>{const u=g(a),v=g(b);if(u==null||v==null||u===''||v==='')return (u==null||u==='')-(v==null||v==='');return dir*(typeof u==='string'?u.localeCompare(v,'zh-Hant-TW'):u-v)})}
+  $('th').innerHTML='<tr>'+C.map(([n],i)=>`<th aria-sort="${by===i?dir>0?'ascending':'descending':'none'}"><button data-i="${i}">${n}${by===i?dir>0?' ▲':' ▼':''}</button></th>`).join('')+'</tr>';
+  $('tt').innerHTML=r.map(x=>'<tr>'+C.map(([n,g,d],i)=>i===1?`<td class="${x.worst<=50?'mark':''}"><a href="index.html#${esc(x.c)}">${esc(x.n)}</a></td>`:`<td class="${d==null?'l':n==='總分'?'b':''}">${d==null?esc(g(x)):f(g(x),d)}</td>`).join('')+'</tr>').join('')}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){tab=b.dataset.t;by=null;dir=1;draw();$('wrap').scrollTo(0,0)}});
+$('th').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;const i=+b.dataset.i;if(by===i)dir=-dir;else{by=i;dir=1}draw()});
+draw();
+fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;
+  for(const m in MODES){const s=[];for(const x of d.stocks){x.p??={};const v=total(x,m);if(v!=null)s.push([x,x.loss?Math.min(v,LOSS_CAP):v,v])}
+    s.sort((a,b)=>b[1]-a[1]||b[2]-a[2]).forEach((a,i)=>{a[0].p[m]=i+1;if(m==='balanced')a[0].t=a[1]});if(m==='balanced')d.sorted=s.map(a=>a[0])}
+  let e=0;for(const x of d.sorted){x.worst=Math.max(...Object.keys(MODES).map(m=>x.p[m]??9999));if(ELEC.has(x.i))x.er=++e}
+  const q=(d.stocks.find(x=>x.c==='2330')||d.stocks[0]).fq;season={1:'第一季',2:'上半年',3:'前三季',4:'全年'}[q?.slice(-1)]||season;
+  $('when').textContent=`收盤價為 ${d.price_date}，每次更新行情後重算。點欄位標題可排序，點股票名稱看詳細分數。不是買賣建議。`;draw()
+}).catch(()=>{$('when').textContent='目前讀不到評分資料，請稍後再試。'});
+}
+</script></body></html>

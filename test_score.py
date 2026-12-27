@@ -99,4 +99,9 @@ assert len(w.problems(dict(ok, otc_date="2026-12-22"), "2026-12-23", "2026-12-23
 assert len(w.problems(ok, None, None, now.replace(day=25))) == 1, "官方連不上，但已經過期"
 assert len(w.problems(dict(ok, stocks=[{"c": "2330"}] * 900), "2026-12-23", None, now)) == 1, "公司變少"
 assert len(w.problems(None, "2026-12-23", None, now)) == 1, "網頁打不開"
+# 主網頁和排行榜的模式權重必須相同
+import re
+def weights(p):
+    with open(p, encoding="utf-8") as f: return re.search(r"^const MODES=.*$", f.read(), re.M)[0]
+assert weights("index.html") == weights("ranking.html"), "兩個網頁的權重不一致"
 print("測試全部通過")
