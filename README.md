@@ -18,6 +18,7 @@
 - `watch.py`、`.github/workflows/watch.yml`：每天檢查網頁有沒有更新到最新行情。沒更新就自動重跑，還是不行才開 Issue 通知，恢復後自動關閉。
 - `index.html`：查詢網頁。三種偏好的權重在 `MODES`。
 - `ranking.html`：排行榜（由主網頁頁底連結另開）。
+- `ai-server.html`：25 家 AI 伺服器台廠評分表，讀同一份 `data.json`，跟著每天更新。公司名單和供應關係出處寫在檔案裡（`PART`、`EV`），要手動改。
 - `.github/workflows/update.yml`：週一到週五多個時段自動更新（GitHub 排程常會延遲，所以多排幾次）。
 - `data.json`、`history/`：自動產生，`history` 每個交易日留一份紀錄。
 
