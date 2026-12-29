@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [score.py, test_score.py, watch.py, index.html, ranking.html, ai-server.html, .github/workflows/update.yml]
+    paths: [score.py, test_score.py, watch.py, index.html, ranking.html, ai-server.html, city.html, .github/workflows/update.yml]
 permissions:
   contents: write
   pages: write
@@ -40,7 +40,7 @@ jobs:
           git add data.json history holidays.json
           git diff --cached --quiet || (git commit -m "更新評分資料" && git pull --rebase && git push)
       - name: 準備網頁
-        run: mkdir _site && cp index.html ranking.html ai-server.html data.json _site/
+        run: mkdir _site && cp index.html ranking.html ai-server.html city.html data.json _site/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

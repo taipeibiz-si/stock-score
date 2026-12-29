@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>台股夜景城市</title>
+<meta name="claude:search" content="台股 3D 夜景城市：近兩千家上市櫃公司各是一棟大樓，市值越大樓越高，上漲亮紅燈、下跌亮綠燈，依產業分區。可以拖曳飛行、搜尋股票、看體質分數，還能切成真實比例，看台積電有多高。3D stock market city, market cap skyline, treemap alternative, WebGL.">
+<style>
+:root{color-scheme:dark;--bg:#0b0914;--ink:#fff;--dim:#cfc9dc;--up:#ff4a55;--dn:#2fd67c;--pane:#15111ff0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink)}
+body{font:16px/1.5 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,select{min-height:44px;border:0;border-radius:10px;cursor:pointer;background:#2b2539e0;padding:0 14px}
+button:hover,select:hover{background:#40385480}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+b{font-weight:700}.up{color:var(--up)}.dn{color:var(--dn)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
+</head><body>
+<style>
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#tags{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+#tags div{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:1.25;text-align:center;text-shadow:0 0 5px #000,0 1px 3px #000,0 0 2px #000;will-change:transform}
+#tags .d{font-size:14px;color:#e6dcff;opacity:.85}
+#tags .b{font-weight:700}
+#top{position:fixed;inset:0 0 auto;padding:14px 18px 40px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:flex-start;background:linear-gradient(#0b0914d9,#0b091400);pointer-events:none}
+#top>*{pointer-events:auto}
+h1{margin:0;font-size:clamp(25px,4.4vw,38px);line-height:1.1;font-weight:900}
+#sum{margin:4px 0 0;font-size:15px;color:var(--dim)}
+#find{position:relative;width:min(270px,100%)}
+#q{width:100%;min-height:44px;border-radius:10px;border:1px solid #ffffff40;background:#15111fcc;padding:0 14px}
+#q::placeholder{color:#c4bdd2}
+#hits{position:absolute;inset:50px 0 auto;background:var(--pane);border-radius:10px;overflow:hidden;z-index:3}
+#hits button{display:flex;justify-content:space-between;width:100%;border-radius:0;background:none;text-align:left;align-items:center}
+#hits button:hover,#hits button:focus-visible{background:#ffffff22;outline-offset:-2px}
+@media(max-width:560px){#find{width:100%}#top{padding-inline:16px}}
+</style>
+<canvas id="gl" tabindex="0" aria-label="台股夜景城市，拖曳轉動，雙指縮放"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<header id="top"><div><h1>台股夜景城市</h1><p id="sum" role="status">正在點亮大樓</p></div>
+<div id="find"><input id="q" type="search" placeholder="找股票：代號或名稱" aria-label="找股票" autocomplete="off"><div id="hits" hidden></div></div></header>
+<style>
+#dock{position:fixed;inset:auto 0 0;padding:30px 16px 14px;display:grid;gap:10px;justify-items:center;background:linear-gradient(#0b091400,#0b0914e6 55%);pointer-events:none}
+#dock>*{pointer-events:auto}
+#card{background:var(--pane);border-radius:14px;padding:14px 16px;width:min(440px,100%);position:relative}
+#card h2{margin:0 44px 0 0;font-size:20px;line-height:1.3}#card h2 small{font-weight:400;font-size:14px;color:var(--dim);margin-left:6px}
+#card p{margin:2px 0 8px;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+#card dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#card dd a{color:#ffb9c0}#card dt{font-size:13px;color:var(--dim)}#card dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+#x{position:absolute;top:6px;right:6px;background:none;padding:0;width:44px}#x svg{width:18px;display:block;margin:auto}
+#say{margin:0;max-width:34em;text-align:center;font-size:15px;text-shadow:0 1px 4px #000}
+#key{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:center;font-size:13px;color:var(--dim);align-items:center}
+#key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#key .ramp{width:90px;margin:0 6px;background:linear-gradient(90deg,#3d63ff,#b04bd8,#ffbe55)}
+#ctl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;width:min(860px,100%)}
+#ctl>*{width:100%;padding:0 6px;font-size:15px;text-align:center;text-align-last:center}
+#ctl [aria-pressed=true]{background:#fff;color:#15111f;font-weight:700}
+#ctl option{background:#15111f}
+@media(min-width:900px){#card{position:fixed;left:18px;bottom:84px;width:340px}}
+@media(max-width:620px){#ctl{grid-template-columns:repeat(6,minmax(0,1fr))}#ctl>*{grid-column:span 2}#ctl>:nth-child(-n+2){grid-column:span 3}}
+dialog{color:inherit;background:var(--pane);border:0;border-radius:16px;padding:22px;width:min(480px,92vw);max-height:88vh;overflow:auto}
+dialog::backdrop{background:#0009}dialog h2{margin:0 0 10px;font-size:21px}dialog li{margin-bottom:8px}dialog ul{padding-left:20px;margin:0 0 14px}dialog a{color:#ffb9c0}
+</style>
+<div id="dock">
+ <section id="card" aria-live="polite" hidden><h2><span id="cn"></span><small id="cc"></small></h2><p id="cp"></p>
+  <dl><div><dt>市值</dt><dd id="cw"></dd></div><div><dt>市值排名</dt><dd id="cr"></dd></div><div><dt>體質分數</dt><dd id="cs"></dd></div></dl>
+  <button id="x" aria-label="關閉"><svg viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l12 12M15 3L3 15"/></svg></button></section>
+ <p id="say" role="status" hidden></p>
+ <div id="key"></div>
+ <div id="ctl">
+  <button id="cm" aria-pressed="false">體質分數</button>
+  <button id="rl" aria-pressed="false">真實比例</button>
+  <button id="tour" aria-pressed="false">空中導覽</button>
+  <select id="ind" aria-label="飛到產業區"><option value="">全城</option></select>
+  <button id="inf">說明</button>
+ </div>
+</div>
+<dialog id="dlg"><h2>這座城市怎麼看</h2><ul>
+ <li>每棟大樓是一家上市或上櫃公司，同產業蓋在同一區。拖曳轉動，雙指或滾輪縮放，雙指拖曳或按右鍵拖曳平移，點大樓看資料。</li>
+ <li>大樓高度依<b>市值</b>，也就是收盤價乘上已發行普通股數。平常的高度有壓縮過，小公司才看得見；按「真實比例」就不壓縮。</li>
+ <li>紅燈上漲、綠燈下跌、灰白平盤，漲跌越多越亮。漲跌幅達 9.5% 的大樓會打出光柱。</li>
+ <li>體質分數來自<a href="./">台股體質評分儀</a>的均衡模式，滿分 100，50 分約是市場中間。</li>
+ <li id="src"></li>
+ <li>不含興櫃、ETF 和存託憑證。當天沒有成交價的公司算不出市值，會是最矮的樓。</li>
+ <li id="stale" hidden></li>
+ <li>這是資料圖像，不是投資建議。</li></ul><button id="dx">知道了</button></dialog>
+
+<script id="bv" type="x">#version 300 es
+precision highp float;
+layout(location=0) in vec3 p;layout(location=1) in vec3 n;layout(location=2) in vec4 A;layout(location=3) in vec4 Bb;layout(location=4) in vec3 C;layout(location=5) in float id;
+uniform mat4 M;uniform float rl,gr,flip;uniform vec3 eye;out vec3 wp,nn,col;out vec2 lp;flat out vec4 inf;out float top,fd;flat out float iid;
+void main(){float g=clamp(gr*1.7-length(A.xy)*.026,0.,1.);g=1.-pow(1.-g,3.);float H=max(.03,mix(Bb.z,Bb.w,rl)*g);
+ vec3 w=vec3(A.x+p.x*A.z,mix(Bb.x,Bb.y,p.y)*H,A.y+p.z*A.z);wp=w;nn=n;col=C;lp=p.xz;top=Bb.y*H;inf=vec4(A.w,A.z,H,Bb.y);iid=id;
+ fd=length(w-eye);w.y*=flip;gl_Position=M*vec4(w,1.);}</script>
+<script id="bf" type="x">#version 300 es
+precision highp float;in vec3 wp,nn,col;in vec2 lp;flat in vec4 inf;in float top,fd;flat in float iid;uniform vec3 fog;uniform float dim,sel,t;out vec4 o;
+float h(vec2 q){q=fract(q*vec2(123.34,456.21)+inf.x);q+=dot(q,q+45.32);return fract(q.x*q.y);}
+void main(){float L=dot(col,vec3(.4,.4,.3));vec3 c;float on=abs(sel-iid)<.5?1.:0.;
+ if(nn.y>.5){float d=max(0.,.5-max(abs(lp.x),abs(lp.y)))*inf.y;c=vec3(.012,.011,.02)+col*(.06+1.1*exp(-d*42.));}
+ else{float u=(abs(nn.x)>.5?wp.z:wp.x),e=max(0.,.5-abs(abs(nn.x)>.5?lp.y:lp.x))*inf.y;
+  vec2 ws=inf.y>1.7?vec2(.19,.25):inf.y>.9?vec2(.13,.17):vec2(.095,.13),q=vec2(u,wp.y)/ws,i=floor(q),f=fract(q),fw=fwidth(q);
+  float k=h(i+7.*nn.xz),r=h(i.yx+3.1),lit=smoothstep(.42,.5,k)*(.35+r),aa=max(fw.x,fw.y);
+  float w=smoothstep(.12,.12+fw.x+.05,f.x)*smoothstep(.12,.12+fw.x+.05,1.-f.x)*smoothstep(.2,.2+fw.y+.05,f.y)*smoothstep(.16,.16+fw.y+.05,1.-f.y);
+  w=mix(w*lit,.17+.16*inf.x,smoothstep(.45,1.3,aa));
+  vec3 warm=vec3(1.,.78,.5)*.62;c=vec3(.014,.013,.026)*(nn.x>.5||nn.z>.5?1.5:.8)+mix(warm,col*1.35,r>.62?.12:.8)*w*1.75;
+  c+=col*(.10*exp(-max(wp.y,0.)*1.6)+.85*exp(-max(top-wp.y,0.)*17.)+.42*exp(-e*46.)*smoothstep(.6,1.6,inf.y));}
+ c+=on*(col*.35+.10)*(.75+.25*sin(t*4.));c*=dim;
+ float g=1.-exp(-max(fd-14.,0.)*.0058);o=vec4(min(mix(c,fog,g*(dim<1.?.4:1.)),vec3(5.)),1.);}</script>
+<script id="gv" type="x">#version 300 es
+precision highp float;layout(location=0) in vec2 p;uniform mat4 M;uniform float sz;out vec2 w;void main(){w=p*sz;gl_Position=M*vec4(w.x,0.,w.y,1.);}</script>
+<script id="gf" type="x">#version 300 es
+precision highp float;in vec2 w;uniform sampler2D G;uniform vec3 eye,fog;uniform float ext,gr;out vec4 o;
+void main(){vec2 u=w/ext*.5+.5;vec3 g=vec3(.016,.014,.026);if(u.x>0.&&u.y>0.&&u.x<1.&&u.y<1.)g+=pow(texture(G,u).rgb,vec3(1.7))*.9*gr;
+ float d=length(vec3(w.x,0.,w.y)-eye),f=1.-exp(-max(d-14.,0.)*.0058);o=vec4(mix(g,fog,f),mix(.80,1.,f));}</script>
+<script id="sv" type="x">#version 300 es
+out vec2 u;void main(){vec2 p=vec2(float(gl_VertexID%2)*4.-1.,float(gl_VertexID/2)*4.-1.);u=p*.5+.5;gl_Position=vec4(p,.99999,1.);}</script>
+<script id="sf" type="x">#version 300 es
+precision highp float;in vec2 u;uniform vec3 R,U,F,fog;uniform vec2 k;uniform float t;out vec4 o;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){vec2 q=(u*2.-1.)*k;vec3 d=normalize(F+R*q.x+U*q.y);float y=max(d.y,0.);vec3 c=mix(fog,vec3(.012,.012,.040),1.-exp(-y*4.5));
+ float a=atan(d.z,d.x);vec2 s=vec2(a*70.,d.y*75.),i=floor(s),f=fract(s)-.5;float r=h(i);if(r>.965&&d.y>.06){vec2 j=vec2(h(i+3.),h(i+9.))*.6-.3;c+=vec3(.8,.85,1.)*smoothstep(.13,.0,length(f-j))*(.35+.4*sin(t*(1.+r)+r*900.))*smoothstep(.06,.3,d.y);}
+ vec3 m=normalize(vec3(-.55,.42,-.75));float z=dot(d,m);c+=vec3(1.,.93,.8)*(smoothstep(.99925,.99945,z)*.95+.10*pow(max(z,0.),260.));
+ float hill=.035+.028*sin(a*3.+1.)+.016*sin(a*7.)+.007*sin(a*19.);if(d.y<hill&&d.y>-.02)c=mix(fog*.55,c,smoothstep(hill-.004,hill,d.y));o=vec4(c,1.);}</script>
+<script id="lv" type="x">#version 300 es
+precision highp float;layout(location=0) in vec2 p;layout(location=1) in vec4 A;layout(location=2) in vec4 C;uniform mat4 M;uniform vec3 eye;uniform float rl,gr;out vec3 c;out vec2 q;
+void main(){vec2 d=normalize(A.xy-eye.xz);vec2 s=vec2(-d.y,d.x);float y0=mix(A.z,A.w,rl),w=C.w*(.35+.65*p.y);vec3 v=vec3(A.x+s.x*p.x*w,y0+p.y*13.,A.y+s.y*p.x*w);q=p;c=C.rgb*smoothstep(.7,1.,gr);gl_Position=M*vec4(v,1.);}</script>
+<script id="lf" type="x">#version 300 es
+precision mediump float;in vec3 c;in vec2 q;out vec4 o;void main(){o=vec4(c*exp(-q.x*q.x*7.)*pow(1.-q.y,1.6)*.8,1.);}</script>
+<script id="cv" type="x">#version 300 es
+precision highp float;layout(location=0) in vec4 R;layout(location=1) in vec4 s;uniform mat4 M;uniform float t,px,gr;out vec3 c;
+void main(){float w=R.z-R.x,h=R.w-R.y,P=2.*(w+h),d=mod(s.x*P+t*s.y,P);vec2 v;if(d<w)v=vec2(R.x+d,R.y);else if(d<w+h)v=vec2(R.z,R.y+d-w);else if(d<2.*w+h)v=vec2(R.z-(d-w-h),R.w);else v=vec2(R.x,R.w-(d-2.*w-h));
+ gl_Position=M*vec4(v.x,.06,v.y,1.);float z=gl_Position.w;float k=px*.075/z;gl_PointSize=clamp(k,1.3,14.);c=(s.y>0.?vec3(1.,.86,.62):vec3(1.,.52,.18))*min(1.,k/1.3)*exp(-z*.012)*gr*s.z;}</script>
+<script id="cf" type="x">#version 300 es
+precision mediump float;in vec3 c;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;o=vec4(c*max(0.,1.-dot(q,q))*1.4,1.);}</script>
+<script id="qb" type="x">#version 300 es
+precision highp float;in vec2 u;out vec4 o;uniform sampler2D A;uniform vec2 d;uniform float th;vec3 s(vec2 p){vec3 c=texture(A,p).rgb;return max(c-th,0.);}
+void main(){vec3 c=s(u)*.227+(s(u+d*1.385)+s(u-d*1.385))*.316+(s(u+d*3.231)+s(u-d*3.231))*.07;o=vec4(c,1.);}</script>
+<script id="qc" type="x">#version 300 es
+precision highp float;in vec2 u;out vec4 o;uniform sampler2D A,B;uniform float t;void main(){vec3 c=texture(A,u).rgb+texture(B,u).rgb*.95;float m=max(c.r,max(c.g,c.b));c=1.-exp(-c*2.05);c=mix(c,vec3(1.),smoothstep(1.6,5.,m)*.4);vec2 q=u-.5;c*=1.-dot(q,q)*.55;
+ o=vec4(c+(fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453)-.5)*.014,1.);}</script>
+
+<script type="module">
+const $=i=>document.getElementById(i),touch=matchMedia('(pointer:coarse)').matches,still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const cv=$('gl'),gl=cv.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+const oops=s=>{$('sum').textContent=s;throw Error(s)};
+if(!gl)oops('這個瀏覽器沒有開啟 3D 繪圖（WebGL 2），請換用新版的 Safari 或 Chrome。');
+let D;try{const r=await fetch('data.json',{cache:'no-cache'});if(!r.ok)throw 0;D=await r.json()}catch(e){oops('資料讀不到，請重新整理一次。')}
+const md=s=>s.split('-').map(Number).join('/');
+
+/* ---------- 都市計畫：同產業一區，大公司在中間 ---------- */
+const MODE={profit:30,growth:25,value:20,safety:15,yield:10},CAP=40; // 跟評分儀的均衡模式一致，改權重時兩邊一起改
+const total=x=>{let t=0,n=0;for(const k in MODE)if(x.s?.[k]!=null){t+=x.s[k]*MODE[k];n+=MODE[k]}if(x.s?.profit==null||n<60)return null;return x.loss?Math.min(t/n,CAP):t/n};
+const SHORT={'電腦及週邊設備業':'電腦週邊','電子零組件業':'電子零組件','半導體業':'半導體','光電業':'光電','生技醫療業':'生技醫療','其他電子業':'其他電子','通信網路業':'通信網路','汽車工業':'汽車','鋼鐵工業':'鋼鐵','化學工業':'化學','航運業':'航運','食品工業':'食品','電子通路業':'電子通路','塑膠工業':'塑膠','橡膠工業':'橡膠','資訊服務業':'資訊服務','油電燃氣業':'油電燃氣','水泥工業':'水泥','造紙工業':'造紙'};
+// 存託憑證的股數是海外原股，不能直接乘台灣股價，所以不收
+const ROWS=D.stocks.filter(x=>x.sh>0&&x.i!=='存託憑證').map(x=>({x,cap:x.close>0?x.close*x.sh:0})).sort((a,b)=>b.cap-a.cap);
+if(!ROWS.length||!ROWS[0].cap)oops('資料還沒更新好，請晚一點再來。');
+const SUM=ROWS.reduce((a,r)=>a+r.cap,0),CELL=.74,WM=ROWS[0].cap/SUM*1e6;
+const S=ROWS.map(({x,cap,w=cap/SUM*1e6},k)=>({c:x.c,n:x.n,m:x.m,i:x.i.startsWith('金融')?'金融':SHORT[x.i]??x.i,p:x.close,g:x.chg,w,cap,s:total(x),k,q:w>=WM*.5?4:w>=15000?3:w>=1900?2:1,hc:.42+15*(w/WM)**.42,hr:Math.max(.02,58*w/WM)}));
+const rnd=(()=>{let s=77123;return()=>{s=(s*48271)%2147483647;return s/2147483647}})();
+const spiral=n=>{const a=[];for(let x=-n;x<=n;x++)for(let y=-n;y<=n;y++)a.push([x,y,Math.max(Math.abs(x+.1),Math.abs(y-.07))+.002*Math.hypot(x,y)]);return a.sort((p,q)=>p[2]-q[2])};
+const SP=spiral(16),Z=new Map();for(const s of S){if(!Z.has(s.i))Z.set(s.i,{n:s.i,l:[],w:0});const z=Z.get(s.i);z.l.push(s);z.w+=s.w}
+const zones=[...Z.values()].sort((a,b)=>b.w-a.w);
+for(const z of zones){const occ=new Set();let a=99,b=99,c=-99,d=-99;for(const s of z.l){const o=(s.q-1)>>1;for(const[x0,y0]of SP){const x=x0-o,y=y0-o;let ok=true;for(let i=0;i<s.q&&ok;i++)for(let j=0;j<s.q;j++)if(occ.has((x+i)*100+y+j)){ok=false;break}if(!ok)continue;for(let i=0;i<s.q;i++)for(let j=0;j<s.q;j++)occ.add((x+i)*100+y+j);s.gx=x;s.gy=y;a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x+s.q);d=Math.max(d,y+s.q);break}}z.b=[a,b,c-a,d-b]}
+const put=[],hit=(x,y,w,h)=>put.some(p=>x<p[0]+p[2]&&p[0]<x+w&&y<p[1]+p[3]&&p[1]<y+h),RD=2;
+for(const z of zones){const w=z.b[2]+RD,h=z.b[3]+RD;let best=null;if(!put.length)best=[-w/2|0,-h/2|0,0];
+ for(const p of put)for(const[x,y]of[[p[0]+p[2],p[1]],[p[0]+p[2],p[1]+p[3]-h],[p[0]-w,p[1]],[p[0]-w,p[1]+p[3]-h],[p[0],p[1]+p[3]],[p[0]+p[2]-w,p[1]+p[3]],[p[0],p[1]-h],[p[0]+p[2]-w,p[1]-h]]){const v=Math.hypot(x+w/2,(y+h/2)*1.08);if((!best||v<best[2])&&!hit(x,y,w,h))best=[x,y,v]}
+ put.push([best[0],best[1],w,h]);z.x0=(best[0]+RD/2)*CELL;z.y0=(best[1]+RD/2)*CELL;z.x1=z.x0+z.b[2]*CELL;z.y1=z.y0+z.b[3]*CELL;z.cx=(z.x0+z.x1)/2;z.cy=(z.y0+z.y1)/2;z.h=Math.max(...z.l.map(s=>s.hc));
+ for(const s of z.l){s.x=z.x0+(s.gx-z.b[0]+s.q/2)*CELL;s.y=z.y0+(s.gy-z.b[1]+s.q/2)*CELL;s.d=s.q*CELL-(s.q>1?.24:.2)-rnd()*.06;s.z=z}}
+let mx=0,my=0;{const a=Math.min(...zones.map(z=>z.x0)),b=Math.max(...zones.map(z=>z.x1)),c=Math.min(...zones.map(z=>z.y0)),d=Math.max(...zones.map(z=>z.y1));mx=(a+b)/2;my=(c+d)/2}
+const EXT=Math.max(...zones.flatMap(z=>[-z.x0,z.x1,-z.y0,z.y1]))+3;
+
+/* ---------- 建材 ---------- */
+const prog=(v,f)=>{const p=gl.createProgram();for(const[y,id]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const s=gl.createShader(y);gl.shaderSource(s,$(id).textContent);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(id,gl.getShaderInfoLog(s));gl.attachShader(p,s)}
+ gl.linkProgram(p);const u={};for(let i=0,n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i<n;i++){const q=gl.getActiveUniform(p,i).name;u[q]=gl.getUniformLocation(p,q)}return{p,u}};
+const PB=prog('bv','bf'),PG=prog('gv','gf'),PS=prog('sv','sf'),PL=prog('lv','lf'),PC=prog('cv','cf'),PQ=prog('sv','qb'),PO=prog('sv','qc');
+const vb=(loc,n,data,div=0,use=gl.STATIC_DRAW)=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,use);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(loc,div);return b};
+const vao=f=>{const v=gl.createVertexArray();gl.bindVertexArray(v);const r=f();return{v,...r}};
+const cube=(()=>{const P=[],N=[];for(const[n,a,b]of[[[1,0,0],[0,1,0],[0,0,1]],[[-1,0,0],[0,1,0],[0,0,1]],[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[1,0,0],[0,1,0]],[[0,1,0],[1,0,0],[0,0,1]]])for(const[i,j]of[[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]]){const v=[0,1,2].map(k=>(n[k]+a[k]*i+b[k]*j)/2);P.push(v[0],v[1]+.5,v[2]);N.push(...n)}return[new Float32Array(P),new Float32Array(N)]})();
+// 大型公司蓋成階梯狀，再加天線
+const parts=[];for(const s of S){const r=rnd(),T=s.q>=3?[[0,.5,1],[.5,.74,.8],[.74,.9,.58],[.9,1,.34]]:s.q===2?(r<.5?[[0,.66,1],[.66,.9,.74],[.9,1,.42]]:[[0,.84,1],[.84,1,.6]]):r<.3?[[0,.82,1],[.82,1,.6]]:[[0,1,1]];for(const[a,b,w]of T)parts.push({s,a,b,w,r});if(s.q>1)parts.push({s,a:1,b:s.q>2?1.16:1.12,w:.045,r})}
+const NB=parts.length,CO=new Float32Array(NB*3);
+const VB=vao(()=>{vb(0,3,cube[0]);vb(1,3,cube[1]);vb(2,4,new Float32Array(parts.flatMap(p=>[p.s.x,p.s.y,p.s.d*p.w,p.r])),1);vb(3,4,new Float32Array(parts.flatMap(p=>[p.a,p.b,p.s.hc,p.s.hr])),1);const c=vb(4,3,CO,1,gl.DYNAMIC_DRAW);vb(5,1,new Float32Array(parts.map(p=>p.s.k)),1);return{c}});
+const VG=vao(()=>{vb(0,2,new Float32Array([-1,-1,1,-1,-1,1,1,1]))}),V0=vao(()=>{});
+const HOT=S.filter(s=>s.g!=null&&Math.abs(s.g)>=9.5);
+const VL=vao(()=>{vb(0,2,new Float32Array([-1,0,1,0,-1,1,1,1]));vb(1,4,new Float32Array(HOT.flatMap(s=>[s.x,s.y,s.hc,s.hr])),1);vb(2,4,new Float32Array(HOT.flatMap(s=>[...(s.g>0?[1,.12,.16]:[.1,1,.45]),.12+s.d*.28])),1)});
+const cars=[];for(const z of zones){const n=Math.round((z.x1-z.x0+z.y1-z.y0)*2.6);for(let i=0;i<n;i++){const o=i%2?.36:.58;cars.push([z.x0-o,z.y0-o,z.x1+o,z.y1+o,rnd(),(i%2?1:-1)*(.7+rnd()*.7),.5+rnd()*.6,0])}}
+const VC=vao(()=>{vb(0,4,new Float32Array(cars.flatMap(c=>c.slice(0,4))));vb(1,4,new Float32Array(cars.flatMap(c=>c.slice(4))))});
+const TX=gl.createTexture();
+let byScore=false;
+const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const tint=s=>{if(byScore){if(s.s==null)return[.2,.2,.24];const t=Math.max(0,Math.min(1,(s.s-25)/50));return t<.5?lerp([.10,.20,.95],[.62,.18,.80],t*2):lerp([.62,.18,.80],[1.25,.66,.16],t*2-1)}
+ if(!s.g)return[.40,.43,.52];const t=Math.min(1,Math.abs(s.g)/9)**.8;return s.g>0?lerp([.50,.17,.15],[1.60,.09,.14],t):lerp([.09,.42,.26],[.05,1.40,.52],t)};
+const paint=()=>{parts.forEach((p,i)=>{const c=tint(p.s);CO.set(p.a>=1?c.map(v=>v*1.7):c,i*3)});gl.bindBuffer(gl.ARRAY_BUFFER,VB.c);gl.bufferSubData(gl.ARRAY_BUFFER,0,CO);
+ const N=1024,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d'),m=v=>(v/EXT*.5+.5)*N,k=N/EXT/2;x.fillStyle='#000';x.fillRect(0,0,N,N);
+ x.globalCompositeOperation='lighter';for(const s of S){const q=tint(s),r=(s.d*.9+.5+s.hc*.10)*k,g=x.createRadialGradient(m(s.x),m(s.y),0,m(s.x),m(s.y),r),z=q.map(v=>Math.min(255,v*150)|0);g.addColorStop(0,`rgba(${z},.62)`);g.addColorStop(1,`rgba(${z},0)`);x.fillStyle=g;x.fillRect(m(s.x)-r,m(s.y)-r,r*2,r*2)}
+ for(const z of zones){x.strokeStyle='#5a4c50';x.lineWidth=1;x.strokeRect(m(z.x0-.18),m(z.y0-.18),(z.x1-z.x0+.36)*k,(z.y1-z.y0+.36)*k);x.strokeStyle='#8a6a40';x.setLineDash([3,5]);x.strokeRect(m(z.x0-.47),m(z.y0-.47),(z.x1-z.x0+.94)*k,(z.y1-z.y0+.94)*k);x.setLineDash([])}
+ gl.bindTexture(gl.TEXTURE_2D,TX);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,c);gl.generateMipmap(gl.TEXTURE_2D);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);
+ $('key').innerHTML=byScore?'<span>體質分數：25 以下<i class="ramp"></i>75 以上</span><span><i style="background:#6a6a78"></i>沒有分數</span>':'<span><i style="background:#ff3645"></i>上漲</span><span><i style="background:#2fd67c"></i>下跌</span><span><i style="background:#a9b0c4"></i>平盤或無資料</span>'};
+
+/* ---------- 畫布 ---------- */
+const FL=!!gl.getExtension('EXT_color_buffer_float'),FM=FL?gl.RGBA16F:gl.RGBA8,MS=Math.min(4,...[gl.getInternalformatParameter(gl.RENDERBUFFER,FM,gl.SAMPLES)?.[0]??0]);
+let W=0,H=0,ms,fa,b1,b2,qual=touch?1.6:1.5;
+const tex=(w,h)=>{const x=gl.createTexture(),f=gl.createFramebuffer();gl.bindTexture(gl.TEXTURE_2D,x);gl.texImage2D(gl.TEXTURE_2D,0,FM,w,h,0,gl.RGBA,FL?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);for(const[a,b]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,a,b);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,x,0);return{x,f,w,h}};
+const size=()=>{const d=Math.min(devicePixelRatio||1,qual),k=Math.min(1,2300/(Math.max(innerWidth,innerHeight)*d)),w=Math.round(innerWidth*d*k),h=Math.round(innerHeight*d*k);if(w===W&&h===H||!w||!h)return;W=cv.width=w;H=cv.height=h;
+ for(const q of[fa,b1,b2])if(q){gl.deleteTexture(q.x);gl.deleteFramebuffer(q.f)}if(ms){gl.deleteFramebuffer(ms.f);ms.r.forEach(r=>gl.deleteRenderbuffer(r))}
+ fa=tex(W,H);b1=tex(W>>2,H>>2);b2=tex(W>>2,H>>2);const f=gl.createFramebuffer(),r=[gl.createRenderbuffer(),gl.createRenderbuffer()];gl.bindFramebuffer(gl.FRAMEBUFFER,f);[[FM,gl.COLOR_ATTACHMENT0],[gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]].forEach(([q,a],i)=>{gl.bindRenderbuffer(gl.RENDERBUFFER,r[i]);gl.renderbufferStorageMultisample(gl.RENDERBUFFER,MS,q,W,H);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,a,gl.RENDERBUFFER,r[i])});ms={f,r}};
+addEventListener('resize',size);
+
+/* ---------- 鏡頭 ---------- */
+const far=()=>EXT*1.85*Math.max(1,(innerHeight/innerWidth)**.45);
+const C={x:mx,y:3,z:my,a:.75,p:.46,d:far()*1.6},G={x:mx,y:3,z:my,a:.55,p:.46,d:far()};if(still)Object.assign(C,G);
+let spin=!still,real=false,rl=0,gr=still?1:0,sel=null,T=0,lt=0,M=null,cam=null;
+const FOC=1.9;
+const mat=()=>{const cp=Math.cos(C.p),e=[C.x+Math.sin(C.a)*cp*C.d,C.y+Math.sin(C.p)*C.d,C.z+Math.cos(C.a)*cp*C.d];e[1]=Math.max(.35,e[1]);let F=[C.x-e[0],C.y-e[1],C.z-e[2]];const l=Math.hypot(...F);F=F.map(v=>v/l);const rlh=Math.hypot(F[0],F[2])||1e-4,R=[-F[2]/rlh,0,F[0]/rlh],U=[-R[2]*F[1],R[2]*F[0]-R[0]*F[2],R[0]*F[1]],as=W/H,n=.15,f=420,A=FOC/as,z=(f+n)/(n-f),w=2*f*n/(n-f),dt=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],r=-dt(R,e),u=-dt(U,e),v=dt(F,e);
+ cam={e,R,U,F};M=new Float32Array([A*R[0],FOC*U[0],-F[0]*z,F[0], A*R[1],FOC*U[1],-F[1]*z,F[1], A*R[2],FOC*U[2],-F[2]*z,F[2], A*r,FOC*u,v*z+w,-v])};
+const proj=(x,y,z)=>{const w=M[3]*x+M[7]*y+M[11]*z+M[15];return w<.3?null:[((M[0]*x+M[4]*y+M[8]*z+M[12])/w*.5+.5)*innerWidth,(.5-(M[1]*x+M[5]*y+M[9]*z+M[13])/w*.5)*innerHeight,w]};
+const hOf=s=>s.hc+(s.hr-s.hc)*rl;
+const flyTo=s=>{const h=real?s.hr:s.hc;Object.assign(G,{x:s.x,y:h*.5,z:s.y,d:Math.max(6.5,h*2.1+s.d*2)*Math.max(1,(innerHeight/innerWidth)**.5),p:.3})};
+const whole=()=>Object.assign(G,real?{x:mx,y:26,z:my,d:110*Math.max(1,(innerHeight/innerWidth)**.45),p:.16}:{x:mx,y:3,z:my,d:far(),p:.46});
+
+/* ---------- 名牌 ---------- */
+const pool=[],tags=$('tags');
+const label=()=>{const box=[],out=[],vw=innerWidth,vh=innerHeight,top=vw<560?150:80,bot=vh-$('dock').offsetHeight+16;
+ const add=(P,h,cls,html,w)=>{if(!P)return;const x=P[0],y=P[1]-h/2-3;if(x<w/2+4||x>vw-w/2-4||y<top||y>bot)return;for(const b of box)if(Math.abs(b[0]-x)<(b[2]+w)/2+5&&Math.abs(b[1]-y)<(b[3]+h)/2+2)return;box.push([x,y,w,h]);out.push([x-w/2,y-h/2,cls,html,w])};
+ const max=vw<560?9:20;let n=0;if(sel)add(proj(sel.x,hOf(sel)*1.16,sel.y),36,'b',sel,sel.n.length*14+10);
+ for(const s of S){if(n>=max)break;if(s===sel)continue;const h=hOf(s),P=proj(s.x,h*(s.q>1?1.14:1)+.1,s.y);if(!P)continue;const px=h*FOC*vh/2/P[2];if(s.k<6||px>58||(P[2]<15&&px>26)){const k=out.length;add(P,36,'b',s,Math.max(s.n.length*14,54));if(out.length>k)n++}}
+ if(C.d>16)for(const z of zones){const L=z.n.length*15+8;add(proj(z.cx,.1,z.cy+(z.y1-z.y0)*.5*(Math.cos(C.a)>=0?1:-1)),20,'d',z,L)}
+ out.forEach(([x,y,c,s,w],i)=>{const e=pool[i]??(pool[i]=tags.appendChild(document.createElement('div')));if(e._s!==s||e._m!==byScore){e._s=s;e._m=byScore;e.className=c;e.textContent=s.n;if(s.c){const g=document.createElement('span');g.style.display='block';g.textContent=byScore?(s.s==null?'無分數':Math.round(s.s)+' 分'):s.g==null?'':sg(s.g);if(!byScore)g.className=s.g>0?'up':s.g<0?'dn':'';e.append(g)}}e.style.width=w+'px';e.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;e.hidden=false});for(let i=out.length;i<pool.length;i++)pool[i].hidden=true};
+const sg=g=>(g>0?'+':'')+g.toFixed(2)+'%';
+
+/* ---------- 每一格畫面 ---------- */
+let slow=0,fr=0;
+const up=g=>S.filter(s=>s.g>0).length;const mood=S.reduce((a,s)=>a+Math.sign(s.g||0),0)/S.length;
+const frame=now=>{requestAnimationFrame(frame);const raw=now-lt,dt=Math.min(.05,raw/1000||.016);lt=now;T+=dt;fr++;
+ if(raw<400&&!document.hidden){slow+=((raw>30?1:0)-slow)*.03;if(slow>.8&&qual>.8&&fr>90){qual*=.8;slow=.1;size()}}
+ gr=Math.min(1,gr+dt/2.6);rl+=((real?1:0)-rl)*(1-Math.exp(-dt*2.6));if(spin||tour)G.a+=dt*(tour?.13:.045);
+ const k=1-Math.exp(-dt*(ptr.size?14:2.7));for(const q in C)C[q]+=(G[q]-C[q])*k;mat();
+ const fog=byScore?[.040,.030,.085]:mood>0?[.058+.02*mood,.030,.078]:[.030,.050,.078];
+ gl.bindFramebuffer(gl.FRAMEBUFFER,ms.f);gl.viewport(0,0,W,H);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND);
+ const {e,R,U,F}=cam;gl.useProgram(PS.p);let u=PS.u;gl.uniform3fv(u.R,R);gl.uniform3fv(u.U,U);gl.uniform3fv(u.F,F);gl.uniform3fv(u.fog,fog);gl.uniform2f(u.k,W/H/FOC,1/FOC);gl.uniform1f(u.t,T);gl.bindVertexArray(V0.v);gl.depthMask(false);gl.drawArrays(gl.TRIANGLES,0,3);gl.depthMask(true);
+ const bl=(f,d)=>{gl.useProgram(PB.p);u=PB.u;gl.uniformMatrix4fv(u.M,false,M);gl.uniform1f(u.rl,rl);gl.uniform1f(u.gr,gr);gl.uniform1f(u.flip,f);gl.uniform1f(u.dim,d);gl.uniform3fv(u.eye,e);gl.uniform3fv(u.fog,fog);gl.uniform1f(u.sel,sel?sel.k:-9);gl.uniform1f(u.t,T);gl.bindVertexArray(VB.v);gl.drawArraysInstanced(gl.TRIANGLES,0,30,NB)};
+ bl(-1,.9);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(PG.p);u=PG.u;gl.uniformMatrix4fv(u.M,false,M);gl.uniform1f(u.sz,320);gl.uniform1f(u.ext,EXT);gl.uniform1f(u.gr,gr);gl.uniform3fv(u.eye,e);gl.uniform3fv(u.fog,fog);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,TX);gl.uniform1i(u.G,0);gl.bindVertexArray(VG.v);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disable(gl.BLEND);
+ bl(1,1);
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+ gl.useProgram(PC.p);u=PC.u;gl.uniformMatrix4fv(u.M,false,M);gl.uniform1f(u.t,T);gl.uniform1f(u.px,H*FOC/2);gl.uniform1f(u.gr,gr);gl.bindVertexArray(VC.v);gl.drawArrays(gl.POINTS,0,cars.length);
+ if(!byScore&&HOT.length){gl.useProgram(PL.p);u=PL.u;gl.uniformMatrix4fv(u.M,false,M);gl.uniform3fv(u.eye,e);gl.uniform1f(u.rl,rl);gl.uniform1f(u.gr,gr);gl.bindVertexArray(VL.v);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,HOT.length)}
+ gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);
+ gl.bindFramebuffer(gl.READ_FRAMEBUFFER,ms.f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,fa.f);gl.blitFramebuffer(0,0,W,H,0,0,W,H,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+ gl.bindVertexArray(V0.v);gl.useProgram(PQ.p);gl.uniform1i(PQ.u.A,0);gl.viewport(0,0,b1.w,b1.h);[[fa,b1,1.5,0,.42],[b1,b2,0,1.5,0],[b2,b1,3.2,0,0],[b1,b2,0,3.2,0]].forEach(([a,b,x,y,t])=>{gl.bindFramebuffer(gl.FRAMEBUFFER,b.f);gl.bindTexture(gl.TEXTURE_2D,a.x);gl.uniform2f(PQ.u.d,x/b1.w,y/b1.h);gl.uniform1f(PQ.u.th,t);gl.drawArrays(gl.TRIANGLES,0,3)});
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.useProgram(PO.p);gl.uniform1i(PO.u.A,0);gl.uniform1i(PO.u.B,1);gl.uniform1f(PO.u.t,T%9);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,b2.x);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,fa.x);gl.drawArrays(gl.TRIANGLES,0,3);
+ if(fr%2)label()};
+
+/* ---------- 操作 ---------- */
+const ptr=new Map();let mv=0,tour=null;
+const say=s=>{$('say').textContent=s||'';$('say').hidden=!s};
+const money=v=>!v?'沒有成交價':v>=1e12?(v/1e12).toFixed(2)+' 兆':v>=1e10?Math.round(v/1e8).toLocaleString('zh-TW')+' 億':(v/1e8).toFixed(1)+' 億';
+const show=s=>{sel=s;$('card').hidden=!s;if(!s)return;$('cn').textContent=s.n;$('cc').textContent=`${s.c}　${s.m}・${s.i}`;$('cp').textContent=s.p==null?'沒有收盤價':s.p.toLocaleString('zh-TW')+' 元　'+(s.g==null?'':s.g===0?'平盤':sg(s.g));$('cp').className=s.g>0?'up':s.g<0?'dn':'';$('cw').textContent=money(s.cap);$('cr').textContent=`第 ${s.k+1} 名`;{const a=document.createElement('a');a.href='./#'+encodeURIComponent(s.c);a.textContent=s.s==null?'沒有':Math.round(s.s)+' 分';$('cs').replaceChildren(a)}};
+const stopTour=()=>{if(tour){clearTimeout(tour);tour=null;$('tour').setAttribute('aria-pressed','false');$('tour').textContent='空中導覽';say('')}};
+const hands=()=>{spin=false;stopTour()};
+const pan=(dx,dy)=>{const k=C.d/innerHeight*1.05,s=Math.sin(G.a),c=Math.cos(G.a);G.x=Math.max(-EXT,Math.min(EXT,G.x-(c*dx+s*dy)*k));G.z=Math.max(-EXT,Math.min(EXT,G.z-(-s*dx+c*dy)*k))};
+const zoom=f=>{G.d=Math.max(3.5,Math.min(190,G.d*f))};
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!ptr.size)mv=0;ptr.set(e.pointerId,[e.clientX,e.clientY]);$('hits').hidden=true;$('q').blur()};
+cv.onpointermove=e=>{const o=ptr.get(e.pointerId);if(!o)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];mv+=Math.abs(dx)+Math.abs(dy);if(mv>6)hands();
+ if(ptr.size===1){if(e.buttons&2||e.shiftKey)pan(dx,dy);else{G.a-=dx*.0055;G.p=Math.max(.04,Math.min(1.45,G.p+dy*.0045))}}
+ else{const q=[...ptr].find(([i])=>i!==e.pointerId)[1],a=Math.hypot(o[0]-q[0],o[1]-q[1]),b=Math.hypot(e.clientX-q[0],e.clientY-q[1]);if(a>8&&b>8)zoom(a/b);pan(dx/2,dy/2)}
+ ptr.set(e.pointerId,[e.clientX,e.clientY])};
+const pick=(x,y)=>{const q=(x/innerWidth*2-1)*(innerWidth/innerHeight)/FOC,r=(1-y/innerHeight*2)/FOC,{e,R,U,F}=cam,d=[0,1,2].map(i=>F[i]+R[i]*q+U[i]*r);let b=null,bt=1e9;for(const s of S){const h=s.d/2+.05;let a=0,z=1e9;for(const[o,v,lo,hi]of[[e[0],d[0],s.x-h,s.x+h],[e[1],d[1],0,hOf(s)+.05],[e[2],d[2],s.y-h,s.y+h]]){let p=(lo-o)/v,k=(hi-o)/v;if(p>k)[p,k]=[k,p];a=Math.max(a,p);z=Math.min(z,k)}if(a<=z&&a<bt){bt=a;b=s}}return b};
+cv.onpointerup=e=>{ptr.delete(e.pointerId);if(mv<7&&!ptr.size){stopTour();spin=false;const s=pick(e.clientX,e.clientY);show(s);if(s&&C.d>24)flyTo(s)}};
+cv.onpointercancel=e=>ptr.delete(e.pointerId);cv.oncontextmenu=e=>e.preventDefault();
+cv.addEventListener('wheel',e=>{e.preventDefault();hands();zoom(Math.exp(Math.max(-60,Math.min(60,e.deltaY))*.004))},{passive:false});
+cv.onkeydown=e=>{const k={ArrowLeft:()=>G.a-=.15,ArrowRight:()=>G.a+=.15,ArrowUp:()=>G.p=Math.min(1.45,G.p+.1),ArrowDown:()=>G.p=Math.max(.04,G.p-.1),'+':()=>zoom(.85),'=':()=>zoom(.85),'-':()=>zoom(1.18),Escape:()=>show(null)}[e.key];if(k){e.preventDefault();hands();k()}};
+$('x').onclick=()=>show(null);
+$('cm').onclick=()=>{byScore=!byScore;$('cm').setAttribute('aria-pressed',byScore);paint()};
+$('rl').onclick=()=>{stopTour();real=!real;$('rl').setAttribute('aria-pressed',real);show(null);whole();if(!still)spin=true;if(real){let a=0,i=0;while(i+1<S.length&&a+S[i+1].w<=S[0].w)a+=S[++i].w;say(`${S[0].n}市值 ${money(S[0].cap)}，占全城 ${(S[0].w/1e4).toFixed(1)}%，比第 2 名到第 ${i+1} 名加起來還大。`)}else say('')};
+const stops=[...S.slice(0,8),...S.filter(s=>s.g>0&&s.w>300).sort((a,b)=>b.g-a.g).filter(s=>s.k>7).slice(0,3),...S.filter(s=>s.g<0&&s.w>300).sort((a,b)=>a.g-b.g).slice(0,2)];
+$('tour').onclick=()=>{if(tour){stopTour();return}spin=false;say('');$('tour').setAttribute('aria-pressed','true');$('tour').textContent='停止導覽';let i=0;const go=()=>{if(i>=stops.length){stopTour();show(null);whole();spin=!still;return}const s=stops[i++];show(s);flyTo(s);tour=setTimeout(go,5600)};tour=1;go()};
+for(const z of zones){const o=document.createElement('option');o.value=z.n;o.textContent=`${z.n}（${z.l.length}）`;$('ind').append(o)}
+$('ind').onchange=e=>{stopTour();show(null);say('');const z=zones.find(q=>q.n===e.target.value);if(z){spin=!still;Object.assign(G,{x:z.cx,y:1.5,z:z.cy,p:.5,d:Math.max(9,(z.x1-z.x0+z.y1-z.y0)*1.15+(real?0:z.h*.7))*Math.max(1,(innerHeight/innerWidth)**.6)})}else{whole();spin=!still}};
+const find=v=>{v=v.trim().toLowerCase();if(!v)return[];const a=S.filter(s=>s.c===v||s.n.toLowerCase()===v);return[...new Set([...a,...S.filter(s=>s.c.startsWith(v)),...S.filter(s=>s.n.toLowerCase().includes(v))])].slice(0,5)};
+const choose=s=>{hands();say('');$('q').value='';$('hits').hidden=true;$('q').blur();show(s);flyTo(s)};
+$('q').oninput=()=>{const r=find($('q').value),h=$('hits');h.replaceChildren(...r.map(s=>{const b=document.createElement('button'),g=document.createElement('span');b.textContent=`${s.c} ${s.n}`;g.textContent=s.g==null?'':sg(s.g);g.className=s.g>0?'up':s.g<0?'dn':'';b.append(g);b.onclick=()=>choose(s);return b}));if(!r.length&&$('q').value.trim()){const p=document.createElement('p');p.style.cssText='margin:0;padding:12px 14px';p.textContent='城裡沒有這家公司，可能是興櫃、ETF 或存託憑證。';h.append(p)}h.hidden=!$('q').value.trim()};
+$('q').onkeydown=e=>{if(e.key==='Enter'){const r=find($('q').value);if(r[0])choose(r[0])}else if(e.key==='Escape')$('hits').hidden=true};
+$('inf').onclick=()=>$('dlg').showModal();$('dx').onclick=()=>$('dlg').close();
+$('src').textContent=`股價是 ${md(D.price_date)} 收盤${D.otc_date&&D.otc_date!==D.price_date?'（上櫃為 '+md(D.otc_date)+'）':''}，來自證交所、櫃買中心和公開資訊觀測站，每個交易日更新；股數每月更新，剛增資或減資的公司可能有誤差。`;
+{const a=S.filter(s=>s.g>0).length,b=S.filter(s=>s.g<0).length,p=$('sum');p.textContent=`${md(D.price_date)} 收盤　`;const f=(t,n,c)=>{const e=document.createElement('b');e.className=c;e.textContent=`${t} ${n}`;p.append(e,'　')};f('上漲',a,'up');f('下跌',b,'dn');f('平盤',S.filter(s=>s.g===0).length,'')}
+cv.addEventListener('webglcontextlost',()=>{$('sum').textContent='畫面中斷了，請重新整理。'});
+{const t=new Date(Date.now()+288e5).toISOString().slice(0,10);if(D.due&&t>D.due){$('stale').hidden=false;$('stale').textContent=`行情停在 ${md(D.price_date)}，可能是更新延遲或臨時休市。`}}
+size();paint();requestAnimationFrame(frame);
+</script></body></html>

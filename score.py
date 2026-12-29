@@ -284,6 +284,7 @@ def build(raw, sheets, punish, notice, today, otc=frozenset(), income=None):
             "f": str(c.get("公司名稱") or "").strip(),
             "i": ind,
             "close": close,
+            "sh": num(pick(c, "已發行普通股數或TDR原股發行股數", "已發行普通股數")),   # 夜景城市算市值用，不影響分數
             "chg": round(100 * chg / (close - chg), 2) if close and chg is not None and close - chg > 0 else None,
             "eps": ep, "fq": f"{e.get('年度')}Q{e.get('季別')}" if e else None,
             "rm": r.get("資料年月"),
